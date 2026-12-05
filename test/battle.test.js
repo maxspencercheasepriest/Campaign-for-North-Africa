@@ -13,7 +13,7 @@ function battle(seed = 7, field = { terrain: 'clear' }) {
   const us = units();
   return createBattle({
     attackers: us.filter((u) => u.id === 'cw-7arm'), defenders: us.filter((u) => u.id === 'it-63'), attSide: 'cw', field,
-    supplyOf: () => ({ ammo: 4, fuel: 6 }), title: 'Test',
+    supplyOf: () => ({ ammo: 4, fuel: 6 }), title: 'Test', deploy: false,
   }, dice(seed));
 }
 
@@ -110,6 +110,10 @@ test('"Fight it" opens a battle, both sides take turns, and the result is writte
     assert.ok(viewFor(g, 'axis').battle && viewFor(g, 'cw').battle);
     const idle = g.decision.side === 'axis' ? 'cw' : 'axis';
     assert.match(act(g, idle, { action: 'battle', order: { kind: 'pass' } }), /Waiting/);
+    assert.equal(g.decision.side, 'cw', 'the defender deploys first');
+    assert.equal(act(g, 'cw', { action: 'battle', order: { kind: 'ready' } }), null);
+    assert.equal(g.decision.side, 'axis');
+    assert.equal(act(g, 'axis', { action: 'battle', order: { kind: 'ready' } }), null);
     assert.equal(act(g, g.decision.side, { action: 'battle', order: { kind: 'pass' } }), null);
     autoDecide(g); // the host forces the rest
     assert.equal(g.battle, null);
@@ -142,4 +146,28 @@ test('the computer plays only the empty side of a battle, one activation at a ti
     assert.equal(g.decision.side, 'axis');
     assert.equal(g.battle.active, 'axis');
   }
+});
+
+test('deployment: the defender sets up first, then the attacker, inside their zones', () => {
+  const us = units();
+  const d6 = dice(3);
+  const b = createBattle({ attackers: us.filter((u) => u.id === 'cw-7arm'), defenders: us.filter((u) => u.id === 'it-63'), attSide: 'cw', supplyOf: () => ({ ammo: 4, fuel: 6 }) }, d6);
+  assert.equal(b.phase, 'deploy');
+  assert.equal(b.active, 'axis');
+  const s = b.squads.find((x) => x.side === 'axis');
+  assert.match(battleOrder(b, 'axis', { kind: 'place', squadId: s.id, to: [5, BATTLE_H - 1] }, d6), /zone/);
+  const free = [...Array(BATTLE_W).keys()].map((x) => [x, 2]).find(([x, y]) => !b.squads.some((q) => q.pos[0] === x && q.pos[1] === y) && b.grid[y][x] !== 'water' && b.grid[y][x] !== 'mines');
+  assert.equal(battleOrder(b, 'axis', { kind: 'place', squadId: s.id, to: free }, d6), null);
+  assert.deepEqual(s.pos, free);
+  // Swapping with another of your own squads.
+  const t = b.squads.find((x) => x.side === 'axis' && x !== s);
+  const old = t.pos;
+  assert.equal(battleOrder(b, 'axis', { kind: 'place', squadId: s.id, to: old }, d6), null);
+  assert.deepEqual(t.pos, free);
+  assert.match(battleOrder(b, 'cw', { kind: 'ready' }, d6), /deploying/);
+  assert.equal(battleOrder(b, 'axis', { kind: 'ready' }, d6), null);
+  assert.equal(b.active, 'cw');
+  assert.equal(battleOrder(b, 'cw', { kind: 'ready' }, d6), null);
+  assert.equal(b.phase, null);
+  assert.equal(b.round, 1);
 });

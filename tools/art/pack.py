@@ -21,7 +21,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # name prefix -> (frame w, frame h, how to anchor)
 SIZES = {
-    'tile-': (32, 32, 'tile'), 'unit-': (24, 24, 'unit'), 'fx-explosion': (24, 24, 'centre'), 'fx-muzzle': (12, 12, 'centre'),
+    'tile-': (32, 32, 'tile'), 'unit-': (24, 24, 'unit'), 'fx-explosion': (24, 24, 'bottom'), 'fx-muzzle': (16, 8, 'left'),
     'fx-dust': (16, 12, 'bottom'), 'obj-flag': (12, 16, 'bottom'), 'icon-pin': (5, 5, 'centre'), 'icon-rout': (7, 9, 'bottom'),
     'prop-bush': (14, 12, 'bottom'), 'prop-rock': (14, 10, 'bottom'), 'prop-boulders': (24, 18, 'bottom'), 'prop-palm': (20, 32, 'bottom'),
     'prop-ruin': (20, 20, 'bottom'), 'prop-wire': (24, 12, 'bottom'), 'prop-tanktrap': (12, 12, 'bottom'), 'prop-sandbags': (22, 12, 'bottom'),
@@ -46,6 +46,25 @@ def remove_background(img, key, tol):
                 px[x, y] = (0, 0, 0, 0)
             elif min(r, b) - g > 35:  # magenta blended into the edge by anti-aliasing
                 px[x, y] = (0, 0, 0, 0)
+    return img
+
+
+def unblend(img, key, k=0.85):
+    # For soft effects (smoke, dust, flashes) drawn over magenta: work out how see-through each pixel is and what colour
+    # it was before the magenta showed through it. Assumes the effect's blue is about k times its green (warm or grey).
+    img = img.convert('RGBA')
+    px = img.load()
+    kr, kg, kb = key
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, _ = px[x, y]
+            a = 1 - max(0.0, (b - k * g)) / 255
+            a = max(g / 255, min(1.0, a))  # green comes only from the effect, so it can't be less opaque than its green
+            if a < 0.08:
+                px[x, y] = (0, 0, 0, 0)
+                continue
+            f = lambda c, m: max(0, min(255, round((c - (1 - a) * m) / a)))
+            px[x, y] = (f(r, kr), f(g, kg), f(b, kb), round(a * 255))
     return img
 
 
@@ -113,14 +132,18 @@ def scale_for(imgs, w, h, mode):
     return min(min(room_w / i.width, room_h / i.height) for i in imgs)
 
 
+name_is_fx = [False]
+
+
 def place(img, s, w, h, mode, squash=1.0, res=4):
     # Everything is stored `res` times finer than the field's units; the game smooths it when drawing.
     s *= res
     w, h = w * res, h * res
     size = (max(1, round(img.width * s)), max(1, round(img.height * s * (squash if mode == 'tile' else 1))))
     img = img.resize(size, Image.LANCZOS)
-    img.putalpha(img.getchannel('A').point(lambda v: 0 if v < 40 else v))
-    img = drop_specks(img)
+    img.putalpha(img.getchannel('A').point(lambda v: 0 if v < 20 else v))
+    if mode != 'centre' and not name_is_fx[0]:
+        img = drop_specks(img)
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     if mode == 'tile':  # diamond in the bottom 16 units, anything taller (houses, palms) rises into the 16 above
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
@@ -128,6 +151,8 @@ def place(img, s, w, h, mode, squash=1.0, res=4):
         out.paste(img, (12 * res - img.width // 2, min(h - img.height, 20 * res - img.height)), img)
     elif mode == 'bottom':
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
+    elif mode == 'left':  # muzzle flash: its base at the left middle, so it can be rotated about the gun's mouth
+        out.paste(img, (0, (h - img.height) // 2), img)
     else:
         out.paste(img, ((w - img.width) // 2, (h - img.height) // 2), img)
     return out
@@ -144,9 +169,11 @@ def main():
     ap.add_argument('--order', default='')
     ap.add_argument('--res', type=int, default=4, help='pixels per field unit in the output (the game uses 4)')
     ap.add_argument('--squash', type=float, default=0, help='tiles: vertical scale so the diamond is exactly 2:1 (0 = work it out from the first frame)')
+    ap.add_argument('--soft', action='store_true', help='effects with see-through smoke: recover soft edges instead of cutting them out')
     ap.add_argument('--crop-bottom', type=float, default=0, help='fraction of each sheet cell to cut off the bottom (labels)')
     a = ap.parse_args()
     w, h, mode = spec_for(a.name)
+    name_is_fx[0] = a.name.startswith('fx-')
     key = tuple(int(a.key[i:i + 2], 16) for i in (0, 2, 4))
     pics = [Image.open(f) for f in a.frames]
     if a.sheet:
@@ -156,7 +183,7 @@ def main():
         pics = [sheet.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch - ch * a.crop_bottom))) for r in range(rows) for c in range(cols)]
     if a.order:
         pics = [pics[int(i)] for i in a.order.split(',')]
-    raw = [remove_background(p, key, a.tolerance) for p in pics]
+    raw = [unblend(p, key) if a.soft else remove_background(p, key, a.tolerance) for p in pics]
     if mode == 'tile':
         raw = [largest_only(r) for r in raw]
     raw = [trim(r) for r in raw]

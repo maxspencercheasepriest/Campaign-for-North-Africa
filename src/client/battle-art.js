@@ -31,7 +31,7 @@ export const ART = {
   'unit-gun-axis': { w: 24, h: 24, frames: 8 }, 'unit-gun-cw': { w: 24, h: 24, frames: 8 },
   'unit-at-axis': { w: 24, h: 24, frames: 8 }, 'unit-at-cw': { w: 24, h: 24, frames: 8 },
   'unit-wreck': { w: 24, h: 24, frames: 8 },
-  'fx-muzzle': { w: 12, h: 12, frames: 3 }, 'fx-explosion': { w: 24, h: 24, frames: 6 }, 'fx-dust': { w: 16, h: 12, frames: 4 },
+  'fx-muzzle': { w: 16, h: 8, frames: 3 }, 'fx-explosion': { w: 24, h: 24, frames: 6 }, 'fx-dust': { w: 16, h: 12, frames: 4 },
   'obj-flag-axis': { w: 12, h: 16 }, 'obj-flag-cw': { w: 12, h: 16 }, 'obj-flag-none': { w: 12, h: 16 },
   'icon-pin': { w: 5, h: 5 }, 'icon-rout': { w: 7, h: 9 },
 };
@@ -118,7 +118,7 @@ function placeholder(name, f, x, spec) {
     if (kind === 'wreck') return wreck(x, f);
     return unit(kind, side, f, x);
   }
-  if (name === 'fx-muzzle') { const r = 2 + f * 2; x.fillStyle = ['#fff6c0', '#ffd25a', '#ff8a2a'][f]; x.beginPath(); x.arc(6, 6, r, 0, 7); x.fill(); return; }
+  if (name === 'fx-muzzle') { const r = 2 + f * 2; x.fillStyle = ['#fff6c0', '#ffd25a', '#ff8a2a'][f]; x.beginPath(); x.arc(4, 4, Math.min(4, r), 0, 7); x.fill(); return; }
   if (name === 'fx-explosion') {
     const r = [3, 6, 9, 10, 10, 9][f];
     x.fillStyle = f < 3 ? '#ffd25a' : '#6b5a48'; x.beginPath(); x.arc(12, 14, r, 0, 7); x.fill();

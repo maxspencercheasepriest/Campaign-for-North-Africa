@@ -190,7 +190,11 @@ export function createBattle(opts, d6) {
   for (const sd of [b.attSide, b.defSide]) b.start[sd] = b.squads.filter((s) => s.side === sd).reduce((n, s) => n + s.toe, 0);
   deploy(b);
   say(b, `${b.title}. The battle opens: ${b.squads.filter((s) => s.role === 'att').length} attacking squads against ${b.squads.filter((s) => s.role === 'def').length} defending.`);
-  startRound(b, d6);
+  if (opts.deploy === false) { startRound(b, d6); return b; }
+  // Deployment: the defender places its squads first, then the attacker. The automatic positions are the starting point.
+  b.phase = 'deploy';
+  b.active = b.defSide;
+  say(b, `Deployment. The ${SIDE(b.defSide)} sets up first, in the top half of the field.`);
   return b;
 }
 
@@ -464,8 +468,40 @@ function finish(b) {
  * One activation. order: { squadId, kind: move|advance|fire|assault|rally|dig|pass, to: [x,y], targetId }.
  * 'pass' ends the side's activations for the round. Returns null or an error string.
  */
+// Where a side may set up: the defender in the top half, the attacker on the bottom four rows.
+export function deployZone(b, role) {
+  return role === 'def' ? [0, Math.floor(BATTLE_H / 2) - 1] : [BATTLE_H - 4, BATTLE_H - 1];
+}
+
+function deployOrder(b, side, order, d6) {
+  if (order?.kind === 'ready') {
+    say(b, `${SIDE(side)} deployment complete.`);
+    if (side === b.defSide) { b.active = b.attSide; say(b, `The ${SIDE(b.attSide)} now sets up on the bottom edge.`); return null; }
+    b.phase = null;
+    startRound(b, d6);
+    return null;
+  }
+  if (order?.kind !== 'place') return 'Place your squads, then press Ready.';
+  const s = b.squads.find((x) => x.id === order.squadId && x.side === side);
+  if (!s) return 'Pick one of your squads.';
+  const to = order.to || [];
+  const [y0, y1] = deployZone(b, s.role);
+  if (!inBounds(to[0], to[1]) || to[1] < y0 || to[1] > y1) return 'Squads must set up in your deployment zone.';
+  const c = CELL[b.grid[to[1]][to[0]]];
+  if (c.impassable || c.mines) return 'You cannot set up there.';
+  const there = b.squads.find((x) => x !== s && alive(x) && x.pos[0] === to[0] && x.pos[1] === to[1]);
+  if (there && there.side !== side) return 'That cell is taken.';
+  if (there) there.pos = s.pos; // swap two of your own squads
+  s.pos = [to[0], to[1]];
+  return null;
+}
+
 export function battleOrder(b, side, order, d6) {
   if (b.over) return 'The battle is over.';
+  if (b.phase === 'deploy') {
+    if (b.active !== side) return 'The other side is deploying.';
+    return deployOrder(b, side, order, d6);
+  }
   if (b.active !== side) return 'It is the other side\'s activation.';
   if (order?.kind === 'pass') {
     for (const s of onBoard(b, side)) s.done = true;
@@ -561,6 +597,7 @@ export function bestTarget(b, s, opts = {}) {
 }
 
 export function autoOrder(b, side) {
+  if (b.phase === 'deploy') return { kind: 'ready' }; // keep the automatic positions
   const mine = onBoard(b, side).filter(canAct);
   if (!mine.length) return { kind: 'pass' };
   const s = mine[0];
@@ -640,6 +677,7 @@ export function battleView(b, side) {
     .map((e) => (e.side === side || vis.has(e.id) ? e : { ...e, from: null, id: null }));
   return {
     title: b.title, hex: b.hex, w: BATTLE_W, h: BATTLE_H, rounds: BATTLE_ROUNDS,
+    phase: b.phase || null, zone: side === b.attSide ? deployZone(b, 'att') : side === b.defSide ? deployZone(b, 'def') : null,
     round: b.round, active: b.active, mine: b.active === side, myRole: side === b.attSide ? 'att' : side === b.defSide ? 'def' : null,
     attSide: b.attSide, defSide: b.defSide, grid: b.grid, objectives: b.objectives, squads, events, seq: b.seq,
     log: b.log.slice(-40), over: b.over, winner: b.winner,

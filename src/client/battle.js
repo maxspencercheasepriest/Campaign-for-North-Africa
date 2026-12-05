@@ -117,6 +117,13 @@ function clickCell(p) {
   if (!st || !p) return;
   const v = st.view;
   const here = squadAt(p);
+  if (v.phase === 'deploy') {
+    if (!myTurn()) return;
+    const inZone = v.zone && p[1] >= v.zone[0] && p[1] <= v.zone[1];
+    if (sel && inZone && !(here && here.id === sel)) { st.send({ type: 'action', action: 'battle', order: { kind: 'place', squadId: sel, to: p } }); sel = null; return; }
+    if (here && here.own) { sel = here.id; renderPanel(); draw(); }
+    return;
+  }
   if (here && here.own) {
     if (!here.done && myTurn()) { sel = here.id; if (mode === 'rally' || mode === 'dig') mode = 'move'; }
     renderPanel(); draw(); return;
@@ -150,8 +157,16 @@ function renderPanel() {
   const myRole = v.myRole;
   let html = `<h3>${esc(v.title)}</h3>
     <p class="muted">${SIDE[v.attSide]} attacking, ${SIDE[v.defSide]} defending.</p>
-    <div class="bt-round">Round <b>${Math.min(v.round, v.rounds)}</b> of ${v.rounds} · Objectives: attacker <b>${held('att')}</b>, defender <b>${held('def')}</b></div>`;
-  if (st.done) {
+    <div class="bt-round">${v.phase === 'deploy' ? '<b>Deployment</b>' : `Round <b>${Math.min(v.round, v.rounds)}</b> of ${v.rounds}`} · Objectives: attacker <b>${held('att')}</b>, defender <b>${held('def')}</b></div>`;
+  if (v.phase === 'deploy') {
+    const who = v.active === v.defSide ? 'defender' : 'attacker';
+    if (!myRole) html += '<p class="note">The armies are deploying.</p>';
+    else if (!v.mine) html += `<p class="note">The ${SIDE[v.active]} (${who}) is deploying. ${v.active === v.defSide ? 'You set up next.' : ''}</p>`;
+    else if (!st.canAct) html += '<p class="note">Your Front-line Commander is placing your squads.</p>';
+    else html += `<p class="note bt-go">Deployment: click one of your squads, then a cell in your shaded zone. Click another of your squads to swap them. Your squads start where the computer put them.</p>
+      ${sel ? `<p>Moving <b>${esc(mySquad()?.w || '')}</b>: click where it should start.</p>` : ''}
+      <button class="primary" id="btReady">Ready: start the battle${v.active === v.defSide ? ' (the attacker sets up next)' : ''}</button>`;
+  } else if (st.done) {
     html += `<div class="bt-result ${v.winner === st.mySide ? 'win' : 'loss'}">${v.winner ? `${SIDE[v.winner]} victory` : 'Battle over'}</div>
       <p class="help">Losses, ammunition and fuel used have been written back to the campaign map. See the Log tab for the full report.</p>
       <button class="primary" id="btClose">Back to the map</button>`;
@@ -184,6 +199,7 @@ function renderPanel() {
   el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => pickMode(b.dataset.mode)));
   el.querySelectorAll('[data-sq]').forEach((b) => (b.onclick = () => { sel = b.dataset.sq; renderPanel(); draw(); }));
   $('btPass')?.addEventListener('click', () => order({ kind: 'pass' }));
+  $('btReady')?.addEventListener('click', () => order({ kind: 'ready' }));
   $('btClose')?.addEventListener('click', () => { dismissed = `${v.title}#${v.seq}`; $('battle').classList.add('hidden'); st = null; });
   $('btAnim')?.addEventListener('change', (e) => { animate = e.target.checked; });
   renderHover();
@@ -217,12 +233,22 @@ function tick() {
     const e = playing.e, el = now - playing.t0;
     const dur = e.kind === 'move' ? Math.max(1, e.path.length - 1) * 110 : e.kind === 'fire' || e.kind === 'assault' ? 520 : 250;
     if (el >= dur) {
-      if ((e.kind === 'fire' || e.kind === 'assault') && e.to) fx.push({ kind: e.dmg ? 'fx-explosion' : 'fx-dust', at: e.to, t0: now, frames: e.dmg ? 6 : 4 });
-      if (e.kind === 'boom') fx.push({ kind: 'fx-explosion', at: e.at, t0: now, frames: 6 });
+      // A hit that does damage explodes; a miss or a saved hit kicks up sand.
+      if ((e.kind === 'fire' || e.kind === 'assault') && e.to) fx.push({ kind: e.dmg ? 'fx-explosion' : 'fx-dust', at: e.to, t0: now, frames: e.dmg ? 6 : 4, ms: e.dmg ? 110 : 90 });
+      if (e.kind === 'boom') fx.push({ kind: 'fx-explosion', at: e.at, t0: now, frames: 6, ms: 110 });
       playing = null;
     }
   }
-  fx = fx.filter((f) => now - f.t0 < f.frames * 80);
+  // Vehicles throw up dust behind them as they drive.
+  if (playing?.e.kind === 'move' && !playing.e.rout) {
+    const e = playing.e, q = st.view.squads.find((x) => x.id === e.id);
+    const step = Math.floor((now - playing.t0) / 110);
+    if (q && q.kind !== 'inf' && step > (playing.dust ?? -1) && step < e.path.length - 1) {
+      playing.dust = step;
+      fx.push({ kind: 'fx-dust', at: e.path[step], t0: now, frames: 4, ms: 140, small: true });
+    }
+  }
+  fx = fx.filter((f) => now - f.t0 < f.frames * (f.ms || 80));
   if (playing || fx.length || (now - (tick.last || 0) > 400 && st.view.grid.some((r) => r.includes('water')))) { tick.last = now; draw(); }
 }
 
@@ -258,9 +284,13 @@ function draw() {
     const t = v.grid[gy][gx];
     blit(x, art(tileName(v, gx, gy), t === 'water' ? Math.floor(performance.now() / 400 + gx + gy) % 4 : 0), sx - 16, sy - 24);
   }
+  // Deployment zone.
+  if (v.phase === 'deploy' && myTurn() && v.zone) {
+    for (let gy = v.zone[0]; gy <= v.zone[1]; gy++) for (let gx = 0; gx < v.w; gx++) if (!CELL[v.grid[gy][gx]].impassable && !CELL[v.grid[gy][gx]].mines) outline(x, [gx, gy], 'rgba(255,240,170,0.35)', 'rgba(255,240,170,0.12)');
+  }
   // Movement and range overlays for the selected squad.
   const s = mySquad();
-  if (s && myTurn()) {
+  if (s && myTurn() && v.phase !== 'deploy') {
     const b = pseudo();
     const me = b.squads.find((q) => q.id === s.id);
     if (mode === 'move' || mode === 'advance') for (const k of reach(b, me, budget(s, mode)).keys()) outline(x, k.split(',').map(Number), 'rgba(255,240,170,0.75)', 'rgba(255,240,170,0.18)');
@@ -288,7 +318,11 @@ function draw() {
     const [tx, ty] = toScreen(...e.to);
     if (e.from) {
       const [fx0, fy0] = toScreen(...e.from);
-      if (f < 0.3) blit(x, art('fx-muzzle', Math.min(2, Math.floor(f * 10))), fx0 - 6, fy0 - 16);
+      if (f < 0.3 && !e.indirect) {
+        // The flash points along the line of fire, its base at the gun's mouth.
+        const a = art('fx-muzzle', Math.min(2, Math.floor(f * 10)));
+        x.save(); x.translate(fx0, fy0 - 9); x.rotate(Math.atan2(ty - fy0, tx - fx0)); x.drawImage(a, 2, -a.lh / 2, a.lw, a.lh); x.restore();
+      } else if (f < 0.3) blit(x, art('fx-explosion', 0), fx0 - 12, fy0 - 22); // a gun firing indirect: a flash on the spot
       const lift = e.indirect ? Math.sin(f * Math.PI) * 60 : 0;
       const px = fx0 + (tx - fx0) * f, py = fy0 - 8 + (ty - fy0) * f - lift;
       x.fillStyle = e.indirect ? '#2a2016' : '#fff2a0';
@@ -297,9 +331,9 @@ function draw() {
     }
   }
   for (const f of fx) {
-    const [sx, sy] = toScreen(...f.at), fr = Math.min(f.frames - 1, Math.floor((performance.now() - f.t0) / 80));
-    const a = art(f.kind, fr);
-    blit(x, a, sx - a.lw / 2, sy - a.lh + 4);
+    const [sx, sy] = toScreen(...f.at), fr = Math.min(f.frames - 1, Math.floor((performance.now() - f.t0) / (f.ms || 80)));
+    const a = art(f.kind, fr), k = f.small ? 0.6 : 1;
+    x.drawImage(a, sx - (a.lw * k) / 2, sy - a.lh * k + 4, a.lw * k, a.lh * k);
   }
 }
 

@@ -15,7 +15,7 @@ These are house rules, not part of the original game. The rulebook's combat proc
 ## The field
 
 - A 24 × 16 square grid, built from the campaign hex. Rough and mountain hexes get rocky ground and ridges, a ridge or slope hexside puts a ridge line between the armies, and a wadi hexside puts a wadi there. A road or track through the hex becomes a track, a coastal hex puts the sea on one flank, a sand sea brings dunes, and cities and fortified hexes get buildings, ruins and minefields.
-- The defender sets up in the top half, in cover and around **three objectives**. The attacker comes in from the bottom edge.
+- **Deployment.** The defender sets up first, anywhere in the top half (around the **three objectives**), then the attacker on the bottom four rows. The computer suggests positions to start from: click a squad, then a cell in your shaded zone, or click another of your squads to swap them. Press **Ready** when you're done. You can't see the enemy's set-up unless your squads can spot it. An empty seat keeps the computer's positions.
 
 | Terrain | Move (vehicle / foot) | Cover save | Notes |
 |---|---|---|---|
@@ -81,7 +81,6 @@ On the campaign map:
 
 ## Not built yet
 
-- Placing your own units at setup (deployment is automatic).
 - Air support and off-map artillery from the campaign layer firing at the start of each round.
 - Broken-down and knocked-out tanks going to the repair pool (losses are removed for now).
 - Running the book's result in the background so you can compare the two.
