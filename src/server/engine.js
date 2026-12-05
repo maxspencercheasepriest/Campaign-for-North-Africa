@@ -37,6 +37,7 @@ import {
 } from '../shared/rules.js';
 import { WEATHER, FOUL_WEATHER_SECTIONS, BREAKDOWN, breakdownColumn } from '../shared/tables.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { createBattle, battleOrder, autoPlay, battleResult, battleView, BATTLES_PER_TURN } from '../shared/battle.js';
 
 const other = (side) => (side === 'axis' ? 'cw' : 'axis');
 
@@ -605,6 +606,7 @@ export function act(g, side, a) {
       case 'react': return actReact(g, side, a);
       case 'endReaction': g.decision = null; return null;
       case 'defend': return actDefend(g, side, a);
+      case 'battle': return actBattle(g, side, a);
       default: return 'Respond to the pending decision first.';
     }
   }
@@ -1046,6 +1048,8 @@ function actAttack(g, side, a) {
   if (g.seg.attacked.includes(key(...targetPos))) return 'That hex has already been attacked this segment [15.23].';
   const attackers = (a.attackerIds || []).map((id) => g.units.find((x) => x.id === id && x.side === side)).filter(Boolean);
   if (!attackers.length) return 'Choose at least one attacking unit.';
+  if (a.fight && a.probe) return 'A probe cannot be fought as a battle.';
+  if (a.fight && battlesLeft(g, side) <= 0) return `Your side has already fought ${BATTLES_PER_TURN} battles this Game-Turn; this one will be resolved by the combat tables.`;
   const map = gameMap();
   for (const u of attackers) {
     if (distance(u.pos, targetPos) !== 1) return `${u.name} is not adjacent to ${target.name}.`;
@@ -1081,7 +1085,7 @@ function actAttack(g, side, a) {
   const defenders = unitsAt(g, targetPos).filter((u) => u.side !== side);
   g.decision = {
     kind: 'defence', side: defenders[0].side, role: 'front',
-    attack: { attackerIds: attackers.map((u) => u.id), targetPos, targetName: target.name, probe: !!a.probe, artilleryForward: a.artilleryForward !== false, tankRole: a.tankRole || 'assault' },
+    attack: { attackerIds: attackers.map((u) => u.id), targetPos, targetName: target.name, probe: !!a.probe, artilleryForward: a.artilleryForward !== false, tankRole: a.tankRole || 'assault', fight: !!a.fight, side },
     defenderIds: defenders.map((u) => u.id),
   };
   log(g, 'all', `${attackers.map((u) => u.name).join(', ')} ${a.probe ? 'probe' : 'attack'} ${target.name}${defenders.length > 1 ? ' and the units with it' : ''}. Awaiting the defender's dispositions.`);
@@ -1093,8 +1097,10 @@ function actAttack(g, side, a) {
 function actDefend(g, side, a = {}) {
   const d = g.decision;
   if (d.kind !== 'defence') return 'No attack is waiting for your response.';
-  g.decision = null;
   const atk = d.attack;
+  if (a.fight && !atk.fight && atk.probe) return 'A probe cannot be fought as a battle.';
+  if (a.fight && !atk.fight && battlesLeft(g, side) <= 0) return `Your side has already fought ${BATTLES_PER_TURN} battles this Game-Turn.`;
+  g.decision = null;
   const attackers = atk.attackerIds.map((id) => g.units.find((x) => x.id === id)).filter((u) => u && u.str > 0);
   const phasing = attackers[0]?.side;
   const map = mapFor(g);
@@ -1134,6 +1140,7 @@ function actDefend(g, side, a = {}) {
     u.ammo = paid ? 1 : 0;
     if (!paid && a.artilleryForward) { defOpts.artilleryForward = false; log(g, 'all', `${u.name} has no ammunition and cannot fire.`); }
   }
+  if (atk.fight || a.fight) return startBattle(g, ctx, attackers, d, atk.fight ? phasing : d.side);
   const fromPos = attackers.map((u) => [...u.pos]);
   const toeOf = (list) => list.reduce((n, u) => n + u.str, 0);
   const defBefore = g.units.filter((u) => u.side !== phasing && u.pos[0] === atk.targetPos[0] && u.pos[1] === atk.targetPos[1]);
@@ -1155,8 +1162,119 @@ export function autoDecide(g) {
   const d = g.decision;
   if (!d) return;
   if (d.kind === 'reaction') { g.decision = null; return; }
+  if (d.kind === 'battle') {
+    for (let n = 0; g.battle && !g.battle.over && n < 5000; n++) autoPlay(g.battle, g.battle.active, () => d6(g));
+    finishBattle(g);
+    return;
+  }
   const own = d.defenderIds.map((id) => g.units.find((x) => x.id === id)).filter(Boolean);
   actDefend(g, d.side, { artilleryForward: false, tankRole: own.some((u) => u.type === 'arm') ? 'antiArmour' : 'assault', retreat: [] });
+}
+
+// ---------- Tactical battles (optional, see docs/BATTLES.md) ----------
+
+function battlesLeft(g, side) {
+  if (g.battleCalls?.turn !== g.turn) g.battleCalls = { turn: g.turn, axis: 0, cw: 0 };
+  return BATTLES_PER_TURN - g.battleCalls[side];
+}
+
+// Ammunition and fuel tokens a formation brings onto the field, from the supply it could draw on the campaign map.
+function battleSupply(g, u) {
+  const sctx = supplyCtx(g, u.side);
+  const near = suppliesInRange(g.supply, sctx, u);
+  const fuel = near.reduce((t, x) => t + x.fuel, 0);
+  const ammo = near.reduce((t, x) => t + x.ammo, 0);
+  return { ammo: u.ammo ? (ammo >= 4 ? 4 : 3) : 1, fuel: Math.max(1, Math.min(6, Math.floor(fuel / 4))) };
+}
+
+function startBattle(g, ctx, attackers, d, caller) {
+  const atk = d.attack;
+  const defenders = d.defenderIds.map((id) => g.units.find((x) => x.id === id)).filter((u) => u && u.str > 0);
+  battlesLeft(g, caller);
+  g.battleCalls[caller] += 1;
+  // Combat CP are paid exactly as in a table-resolved assault [11.2].
+  for (const u of attackers) ctx.spendCP(u, 5);
+  for (const u of defenders) ctx.spendCP(u, 3);
+  const map = gameMap();
+  const terr = map.tiles[key(...atk.targetPos)]?.t || 'clear';
+  const e = map.hexsides[edgeKey(attackers[0].pos, atk.targetPos)];
+  const crossingType = !e ? null : e.type === 'escarpment' ? (e.down === key(...atk.targetPos) ? 'downEscarpment' : 'upEscarpment') : e.type === 'slope' ? (e.down === key(...atk.targetPos) ? 'downSlope' : 'upSlope') : e.type;
+  const title = `${attackers.map((u) => u.name).join(', ')} → ${atk.targetName}`;
+  g.battle = createBattle({
+    attackers, defenders, attSide: attackers[0].side, title, hex: [...atk.targetPos],
+    field: {
+      terrain: terr, crossing: crossingType, fort: fortLevel(g.damage, atk.targetPos) || (TERRAIN[terr]?.fortified ? 2 : 0),
+      coast: neighbours(...atk.targetPos).some((h) => map.tiles[key(...h)]?.t === 'sea'),
+      road: [...map.roads, ...map.tracks].some((ek) => ek.split('|').includes(key(...atk.targetPos))),
+    },
+    supplyOf: (u) => battleSupply(g, u),
+  }, () => d6(g));
+  g.battle.attackerIds = attackers.map((u) => u.id);
+  g.battle.defenderIds = defenders.map((u) => u.id);
+  g.battle.from = attackers.map((u) => [...u.pos]);
+  g.battle.toe0 = { att: attackers.reduce((n, u) => n + u.str, 0), def: defenders.reduce((n, u) => n + u.str, 0) };
+  g.decision = { kind: 'battle', side: g.battle.active, role: 'front', title };
+  log(g, 'all', `${caller === 'axis' ? 'Axis' : 'Commonwealth'} command calls a battle: ${title}. The fight will be played out on the field.`);
+  return null;
+}
+
+function actBattle(g, side, a) {
+  if (!g.battle) { g.decision = null; return 'No battle is being fought.'; }
+  const err = battleOrder(g.battle, side, a.order, () => d6(g));
+  if (err) return err;
+  if (g.battle.over) finishBattle(g);
+  else g.decision.side = g.battle.active;
+  return null;
+}
+
+// Writes the battle's outcome back to the campaign: losses from the TOE, supplies used, cohesion, and the hex.
+function finishBattle(g) {
+  const b = g.battle;
+  if (!b) return;
+  const r = battleResult(b);
+  const attackers = b.attackerIds.map((id) => g.units.find((x) => x.id === id)).filter(Boolean);
+  const defenders = b.defenderIds.map((id) => g.units.find((x) => x.id === id)).filter(Boolean);
+  const lines = b.log.map((l) => `Round ${l.round}: ${l.text}`);
+  for (const [uid, res] of Object.entries(r.units)) {
+    const u = g.units.find((x) => x.id === uid);
+    if (!u) continue;
+    for (const [w, n] of Object.entries(res.lost)) {
+      const el = u.elements.find((e) => e.w === w);
+      if (el) el.toe = Math.max(0, el.toe - n);
+    }
+    syncStr(u);
+    // Ammunition beyond the first token was paid at the attack; extra fire is drawn now, one Ammo per two tokens [32.21].
+    const sctx = supplyCtx(g, u.side);
+    const extraAmmo = Math.ceil(Math.max(0, res.ammoUsed - 1) / 2);
+    if (extraAmmo) draw(g.supply, sctx, u, 'ammo', Math.min(extraAmmo, Math.floor(available(g.supply, sctx, u, 'ammo'))));
+    if (res.fuelUsed) draw(g.supply, sctx, u, 'fuel', Math.min(res.fuelUsed, Math.floor(available(g.supply, sctx, u, 'fuel'))));
+  }
+  const loserUnits = r.winner === r.attSide ? defenders : attackers;
+  for (const u of loserUnits) { u.cohesion -= 3; }
+  if (r.winner === r.attSide) {
+    // The defenders give up the hex: they fall back two hexes, losing a tenth of their strength for each hex they can't take.
+    const retreat = makeRetreat(g, { map: mapFor(g), spendCP: (u, cp) => spendCP(g, u, cp), inEnemyZoc });
+    const live = defenders.filter((u) => u.str > 0);
+    const short = live.length ? retreat(live, attackers, 2) : 0;
+    if (short) for (const u of live) { for (const e of u.elements) e.toe = Math.max(0, e.toe - Math.ceil(e.toe * 0.1 * short)); syncStr(u); }
+    for (const u of attackers.filter((x) => x.str > 0)) earnRP(u, VICTORY_RP);
+    lines.push(`The defenders give up the hex${short ? `, losing 10% for each of ${short} hex${short > 1 ? 'es' : ''} they could not retreat` : ''}.`);
+  } else {
+    lines.push('The attack is beaten off. The defenders keep the hex.');
+  }
+  const toeOf = (list) => list.reduce((n, u) => n + u.str, 0);
+  g.combatN = (g.combatN || 0) + 1;
+  g.lastCombat = {
+    n: g.combatN, turn: g.turn, stage: g.opStage, lines, title: `Battle: ${b.title}`, battle: true,
+    from: b.from, to: [...b.hex], aLost: b.toe0.att - toeOf(attackers), dLost: b.toe0.def - toeOf(defenders),
+    cleared: r.winner === r.attSide, probe: false, winner: r.winner,
+  };
+  log(g, 'all', `Battle over: ${b.title}. ${r.winner === 'axis' ? 'Axis' : 'Commonwealth'} victory after ${r.rounds} round${r.rounds > 1 ? 's' : ''}. Losses: attacker ${g.lastCombat.aLost} TOE, defender ${g.lastCombat.dLost} TOE.`);
+  g.lastBattle = { [b.attSide]: battleView(b, b.attSide), [b.defSide]: battleView(b, b.defSide) };
+  g.battle = null;
+  g.decision = null;
+  removeDestroyed(g);
+  updateOwnership(g);
 }
 
 function removeDestroyed(g) {
@@ -1277,6 +1395,9 @@ function buildView(g, side) {
     options: g.options,
     obligations,
     decision: g.decision ? { ...g.decision, mine: g.decision.side === side } : null,
+    battle: g.battle ? battleView(g.battle, side) : null,
+    lastBattle: g.lastBattle?.[side] || null,
+    battlesLeft: battlesLeft(g, side),
     lastCombat: g.lastCombat,
     prisoners: g.prisoners,
     weather: g.weather,

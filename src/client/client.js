@@ -8,6 +8,7 @@ import { TERRAIN, HEXSIDES, STACKING_POINTS, NON_MOTORISED_VOLUNTARY_LIMIT, CP, 
 
 import { BASICS, stepHelp } from './tutorial.js';
 import { installExtras, goLink, linkHexes } from './extras.js';
+import { renderBattle } from './battle.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -121,6 +122,7 @@ function render() {
   drawMap();
   extras.onRender?.();
   drawMap();
+  renderBattle(g, { send, mySide: mySide(), canAct: S.canAct });
 }
 
 const sideName = (s) => SIDE_NAMES[s] || '—';
@@ -296,6 +298,7 @@ function renderOrdersInner() {
 // ---------- Decisions the non-phasing side makes during the enemy's phase ----------
 
 function decisionPanel(d) {
+  if (d.kind === 'battle') return `<h3>Battle in progress</h3><p><b>${esc(d.title)}</b> is being fought on the battlefield. The campaign waits until it is over.</p>`;
   if (!d.mine) {
     const what = d.kind === 'reaction' ? 'decide whether to react' : 'set out its defence';
     return `<h3>Enemy response</h3><p class="note">Waiting for the ${sideName(d.side)} to ${what}.</p>` + lastCombatReport();
@@ -321,20 +324,23 @@ function decisionPanel(d) {
       <p class="help"><b>Retreat before assault:</b> ticked units fall back after the barrage, unless the barrage pins them. If every unit leaves, there is no assault.</p>
       ${own.map((u) => `<label class="check"><input type="checkbox" data-rba value="${u.id}"> ${esc(u.name)} <span class="muted">(${u.str} TOE, cohesion ${u.cohesion})</span></label>`).join('')}
     </div>
-    <button class="primary act" data-defend>Stand to</button>`;
+    <button class="primary act" data-defend>Stand to</button>
+    ${a.fight ? '<p class="note">The attacker has called a battle: this fight will be played out on the battlefield.</p>' : (S.game.battlesLeft ?? 0) > 0 && !a.probe ? `<button class="act" data-defend-fight title="Play the battle out turn by turn (${S.game.battlesLeft} left this Game-Turn)">Fight it on the battlefield</button>` : ''}`;
 }
 
 function wireDecision(el, d) {
   el.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => { selected = b.dataset.pick; renderOrders(); drawMap(); }));
   el.querySelector('[data-end-reaction]')?.addEventListener('click', () => { selected = null; send({ type: 'action', action: 'endReaction' }); });
-  el.querySelector('[data-defend]')?.addEventListener('click', () => {
+  const defend = (fight) => {
     send({
-      type: 'action', action: 'defend',
+      type: 'action', action: 'defend', fight,
       artilleryForward: !!el.querySelector('#dFwd')?.checked,
       tankRole: el.querySelector('#dTanks')?.checked ? 'assault' : 'antiArmour',
       retreat: [...el.querySelectorAll('[data-rba]:checked')].map((c) => c.value),
     });
-  });
+  };
+  el.querySelector('[data-defend]')?.addEventListener('click', () => defend(false));
+  el.querySelector('[data-defend-fight]')?.addEventListener('click', () => defend(true));
 }
 
 const reactionMode = () => S.game.decision?.kind === 'reaction' && S.game.decision.mine && S.canAct;
@@ -451,6 +457,7 @@ function combatList() {
           <label class="check"><input type="checkbox" data-opt-fwd="${e.id}" checked> Artillery forward <span class="muted">(fires together and joins the assault, but is exposed)</span></label>
           <label class="check"><input type="checkbox" data-opt-at="${e.id}"> Tanks fire anti-armour <span class="muted">(instead of joining the close assault)</span></label>
           <label class="check"><input type="checkbox" data-opt-probe="${e.id}"> Probe only <span class="muted">(2 CP, 2 Ammo each, no Engaged result)</span></label>
+          <label class="check"><input type="checkbox" data-opt-fight="${e.id}" ${(S.game.battlesLeft ?? 0) > 0 ? '' : 'disabled'}> Fight it on the battlefield <span class="muted">(play the battle out turn by turn; ${S.game.battlesLeft ?? 0} left this Game-Turn)</span></label>
         </div>
         <div class="odds" data-odds="${e.id}">${oddsHtml(oddsCache[e.id])}</div>
         <button class="act" data-attack="${e.id}">Attack</button>`}</div>`;
@@ -668,6 +675,7 @@ function wireOrders(el) {
       artilleryForward: el.querySelector(`[data-opt-fwd="${id}"]`).checked,
       tankRole: el.querySelector(`[data-opt-at="${id}"]`).checked ? 'antiArmour' : 'assault',
       probe: el.querySelector(`[data-opt-probe="${id}"]`).checked,
+      fight: !!el.querySelector(`[data-opt-fight="${id}"]`)?.checked,
     });
   }));
   el.querySelectorAll('[data-att],[data-opt-fwd],[data-opt-at]').forEach((c) => c.addEventListener('change', requestOdds));

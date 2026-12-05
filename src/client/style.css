@@ -152,3 +152,24 @@ ul.sum { margin: 0; padding-left: 18px; max-width: 520px; font-size: 13px; }
 .meter i { position: absolute; top: -3px; width: 4px; height: 14px; background: #111; transform: translateX(-2px); }
 .cargo { flex-basis: 100%; font-size: 12px; }
 .cargo label { display: block; margin: 1px 0 1px 8px; }
+
+/* ---------- Tactical battle screen ---------- */
+.battle { position: fixed; inset: 0; z-index: 40; display: flex; background: #20180f; color: #eadbb8; }
+.battle-field { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.battle-field canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; }
+.battle-panel { width: 320px; overflow-y: auto; padding: 10px 12px; background: #2b2116; border-left: 2px solid #5a4630; font-size: 13px; }
+.battle-panel h3 { margin: 0 0 4px; color: #f3d892; }
+.battle-panel button { margin: 2px 2px 2px 0; }
+.battle-panel button.sel { outline: 2px solid #ffe066; }
+.bt-round { margin: 6px 0; padding: 4px 6px; background: #3a2c1c; }
+.bt-go { color: #ffe066; }
+.bt-card { margin: 6px 0; padding: 6px; background: #3a2c1c; border: 1px solid #5a4630; line-height: 1.5; }
+.bt-orders { display: flex; flex-wrap: wrap; }
+.bt-list { display: flex; flex-direction: column; margin-top: 6px; }
+.bt-list button { text-align: left; }
+.bt-hover { min-height: 2.6em; margin: 6px 0; color: #d8c8a0; }
+.bt-log { max-height: 260px; overflow-y: auto; font-size: 12px; border-top: 1px solid #5a4630; padding-top: 4px; }
+.bt-log div { margin: 2px 0; }
+.bt-result { font-size: 20px; font-weight: bold; margin: 8px 0; color: #ffe066; }
+.bt-result.loss { color: #ff8a6a; }
+.battle-panel .note { background: #3a2c1c; color: #ffe9b0; border-color: #5a4630; }

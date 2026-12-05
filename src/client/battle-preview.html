@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desert Command: battle preview</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+  <!-- Art preview: a demo battle played by the computer on both sides, so new art in src/client/art/ can be seen in place.
+       Open http://127.0.0.1:47430/battle-preview.html while `npm run server` is running.
+       URL options: ?terrain=rough|clear|mountain|majorcity|desert &coast=1 &road=1 &fort=1 &seed=7 &steps=0 (orders to play before showing) &auto=0 -->
+  <div id="battle" class="battle hidden">
+    <div class="battle-field"><canvas id="battleCanvas"></canvas></div>
+    <aside id="battlePanel" class="battle-panel"></aside>
+  </div>
+  <script type="module">
+    import { createBattle, battleView, autoPlay } from '/shared/battle.js';
+    import { initialUnits } from '/shared/scenario.js';
+    import { renderBattle } from './battle.js';
+    const q = new URLSearchParams(location.search);
+    let seed = Number(q.get('seed') || 7);
+    const d6 = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return 1 + Math.floor(seed / 4294967296 * 6); };
+    const us = initialUnits();
+    const b = createBattle({
+      attackers: us.filter((u) => u.id === 'cw-7arm'), defenders: us.filter((u) => u.id === 'it-63'), attSide: 'cw', title: '7th Armoured Div → 63rd Cirene Div (preview)',
+      field: { terrain: q.get('terrain') || 'rough', crossing: 'ridge', coast: q.get('coast') === '1', road: q.get('road') === '1', fort: Number(q.get('fort') || 0) },
+      supplyOf: () => ({ ammo: 4, fuel: 6 }),
+    }, d6);
+    for (let i = 0; i < Number(q.get('steps') || 0) && !b.over; i++) autoPlay(b, b.active, d6);
+    const show = () => renderBattle({ battle: b.over ? null : battleView(b, 'cw'), lastBattle: b.over ? battleView(b, 'cw') : null }, { send: () => {}, mySide: 'cw', canAct: false });
+    show();
+    if (q.get('auto') !== '0') setInterval(() => { if (!b.over) { autoPlay(b, b.active, d6); show(); } }, 700);
+  </script>
+</body>
+</html>

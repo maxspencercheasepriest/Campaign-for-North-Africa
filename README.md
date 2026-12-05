@@ -31,6 +31,9 @@ A team-based online game of the Western Desert campaign, 1940–43. It's a digit
 **The other side's view:** the Commonwealth staff sees only what its units can see, plus the log of fighting it took part in.
 ![Commonwealth view](docs/screenshots/commonwealth-view.png)
 
+**Tactical battle (optional):** a combat fought out on the battlefield, shown here with the built-in placeholder art.
+![Battle](docs/screenshots/battle.png)
+
 | | |
 |---|---|
 | ![Launcher](docs/screenshots/launcher.png) **Launcher:** host a campaign (with a Cloudflare link) or join one | ![Staff assignment](docs/screenshots/lobby.png) **Staff assignment:** five seats per side |
@@ -38,7 +41,7 @@ A team-based online game of the Western Desert campaign, 1940–43. It's a digit
 
 ## Status
 
-The real Land Game turn structure is in: initiative, Operations Stages with Player A and Player B, capability points and cohesion, the full Terrain Effects Chart, continual movement, stacking and zones of control. Land combat is in too: barrage, anti-armour fire and close assault with morale, using the real result tables and weapon ratings. The game is played on the full board (sections A–E) with the board's hex numbers, and the Graziani's Offensive setup uses the real deployment hexes. Supply and air are still placeholders. See **[docs/RULES-STATUS.md](docs/RULES-STATUS.md)** for the section-by-section checklist.
+The real Land Game turn structure is in: initiative, Operations Stages with Player A and Player B, capability points and cohesion, the full Terrain Effects Chart, continual movement, stacking and zones of control. Land combat is in too: barrage, anti-armour fire and close assault with morale, using the real result tables and weapon ratings. The game is played on the full board (sections A–E) with the board's hex numbers, and the Graziani's Offensive setup uses the real deployment hexes. Supply and air are still placeholders. Combats can also be **fought out on a tactical battlefield**, turn by turn, instead of using the tables: see **[docs/BATTLES.md](docs/BATTLES.md)**, and **[docs/ART-ASSETS.md](docs/ART-ASSETS.md)** for the art it needs. See **[docs/RULES-STATUS.md](docs/RULES-STATUS.md)** for the section-by-section checklist.
 
 ## Download
 
