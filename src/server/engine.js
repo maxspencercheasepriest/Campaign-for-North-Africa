@@ -1157,6 +1157,14 @@ function actDefend(g, side, a = {}) {
   return null;
 }
 
+// One activation by the computer for the side whose turn it is in the battle (a side with nobody seated).
+export function autoBattleStep(g) {
+  if (!g.battle || g.decision?.kind !== 'battle') return;
+  autoPlay(g.battle, g.battle.active, () => d6(g));
+  if (g.battle.over) finishBattle(g);
+  else g.decision.side = g.battle.active;
+}
+
 // Default answers for a side with nobody seated, or when the host forces things along.
 export function autoDecide(g) {
   const d = g.decision;

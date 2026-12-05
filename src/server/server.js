@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { SIDES, ROLES } from '../shared/scenario.js';
-import { previewAttack, createGame, submitOrders, unready, act, viewFor, currentStep, actingSides, actingRole, autoDecide, autoOrders, STEPS } from './engine.js';
+import { previewAttack, createGame, submitOrders, unready, act, viewFor, currentStep, actingSides, actingRole, autoDecide, autoBattleStep, autoOrders, STEPS } from './engine.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, '..');
@@ -74,12 +74,14 @@ export function startServer({ port = 0, savePath = null, hostToken = crypto.rand
   // Sides with nobody seated pass automatically so a game can be tested solo.
   function autoActEmptySides() {
     if (room.phase !== 'game' || !room.game) return;
-    for (let guard = 0; guard < 500 && !room.game.over; guard++) {
+    for (let guard = 0; guard < 2000 && !room.game.over; guard++) {
       const empty = actingSides(room.game).filter((s) => !room.players.some((p) => p.side === s));
       if (!empty.length) return;
       const s = empty[0];
       const step = room.game.step;
-      if (room.game.decision) autoDecide(room.game);
+      // In a battle the computer gives only the empty side's orders, one activation at a time, so a seated player still plays theirs.
+      if (room.game.decision?.kind === 'battle') autoBattleStep(room.game);
+      else if (room.game.decision) autoDecide(room.game);
       else if (step === 'movecombat') act(room.game, s, { action: 'endPhase' });
       else if (step === 'declare') submitOrders(room.game, s, { goFirst: true });
       else submitOrders(room.game, s, autoOrders(room.game, s));

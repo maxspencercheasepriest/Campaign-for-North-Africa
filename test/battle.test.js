@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBattle, battleOrder, autoPlay, battleResult, battleView, shotOdds, reach, BATTLE_W, BATTLE_H, BATTLE_ROUNDS, MAX_SQUADS, BATTLES_PER_TURN } from '../src/shared/battle.js';
 import { initialUnits } from '../src/shared/scenario.js';
-import { createGame, submitOrders, act, gameMap, autoDecide, viewFor } from '../src/server/engine.js';
+import { createGame, submitOrders, act, gameMap, autoDecide, autoBattleStep, viewFor } from '../src/server/engine.js';
 import { key, neighbours } from '../src/shared/hex.js';
 import { hexFromName } from '../src/shared/hexnames.js';
 
@@ -129,4 +129,17 @@ test(`each side may call ${BATTLES_PER_TURN} battles per Game-Turn`, () => {
   g.battleCalls = { turn: g.turn, axis: BATTLES_PER_TURN, cw: 0 };
   assert.match(act(g, 'axis', { action: 'attack', targetId: def.id, attackerIds: [att.id], fight: true }), /already fought/);
   assert.match(act(g, 'axis', { action: 'attack', targetId: def.id, attackerIds: [att.id], fight: true, probe: true }), /probe/);
+});
+
+test('the computer plays only the empty side of a battle, one activation at a time', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const { g, att, def } = campaign(seed * 31337);
+    act(g, 'axis', { action: 'attack', targetId: def.id, attackerIds: [att.id], fight: true });
+    act(g, 'cw', { action: 'defend' });
+    // The Commonwealth seat is empty: the server steps it until it is the Axis player's turn.
+    for (let n = 0; g.battle && g.decision.side === 'cw' && n < 500; n++) autoBattleStep(g);
+    assert.ok(g.battle, 'the battle waits for the seated Axis player instead of finishing itself');
+    assert.equal(g.decision.side, 'axis');
+    assert.equal(g.battle.active, 'axis');
+  }
 });
