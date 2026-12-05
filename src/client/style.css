@@ -173,3 +173,12 @@ ul.sum { margin: 0; padding-left: 18px; max-width: 520px; font-size: 13px; }
 .bt-result { font-size: 20px; font-weight: bold; margin: 8px 0; color: #ffe066; }
 .bt-result.loss { color: #ff8a6a; }
 .battle-panel .note { background: #3a2c1c; color: #ffe9b0; border-color: #5a4630; }
+
+/* Music and sound controls */
+.soundctl { position: fixed; right: 10px; bottom: 10px; z-index: 60; font-size: 13px; }
+.soundctl .sc-toggle { font-size: 18px; padding: 4px 8px; background: #2a2116; border: 1px solid #5a4630; border-radius: 6px; cursor: pointer; }
+.soundctl .sc-panel { position: absolute; right: 0; bottom: 40px; width: 230px; background: #2a2116; color: #f1e3c4; border: 1px solid #5a4630; border-radius: 6px; padding: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+.soundctl .sc-panel label { display: block; margin: 6px 0; }
+.soundctl .sc-panel input[type=range] { width: 100%; }
+.soundctl .sc-panel .help { font-size: 11px; opacity: 0.75; margin: 6px 0 0; }
+.soundctl .hidden { display: none; }

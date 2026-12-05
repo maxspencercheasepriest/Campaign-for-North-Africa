@@ -43,6 +43,10 @@ A team-based online game of the Western Desert campaign, 1940–43. It's a digit
 
 The real Land Game turn structure is in: initiative, Operations Stages with Player A and Player B, capability points and cohesion, the full Terrain Effects Chart, continual movement, stacking and zones of control. Land combat is in too: barrage, anti-armour fire and close assault with morale, using the real result tables and weapon ratings. The game is played on the full board (sections A–E) with the board's hex numbers, and the Graziani's Offensive setup uses the real deployment hexes. Supply and air are still placeholders. Combats can also be **fought out on a tactical battlefield**, turn by turn, instead of using the tables: see **[docs/BATTLES.md](docs/BATTLES.md)**, and **[docs/ART-ASSETS.md](docs/ART-ASSETS.md)** for the art it needs. See **[docs/RULES-STATUS.md](docs/RULES-STATUS.md)** for the section-by-section checklist.
 
+## Music and sound
+
+The game makes its own music and sound effects in the browser (`src/client/audio.js`): an original 1940s-style swing tune on the campaign map and an original rock loop in battles, plus gunfire, explosions, engines and footsteps. The speaker button at the bottom right sets music and effects volume or mutes everything. To use your own recordings, see [src/client/audio/CREDITS.md](src/client/audio/CREDITS.md).
+
 ## Download
 
 Every push to `main` builds the Windows installer, a portable exe, and a universal Mac app (runs natively on Intel and Apple Silicon M-series Macs). You'll find them under **Actions → latest run → Artifacts**. Tagging a version (`git tag v0.1.0 && git push --tags`) publishes them as a GitHub Release.

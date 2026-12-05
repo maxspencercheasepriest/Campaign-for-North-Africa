@@ -4,6 +4,7 @@
 import { CELL, reach, shotOdds, rangeOf, cellKey, dist } from '/shared/battle.js';
 import { WEAPONS } from '/shared/weapons.js';
 import { art, loadArt, hasArt, teamRing, RES, TILE_W, TILE_H, SPRITE } from './battle-art.js';
+import * as sound from './audio.js';
 
 // Art canvases are RES times finer than the field's coordinates; draw them at their logical size.
 const blit = (x, a, dx, dy) => x.drawImage(a, dx, dy, a.lw, a.lh);
@@ -74,6 +75,7 @@ export function renderBattle(game, { send, mySide, canAct }) {
   const done = !live && game.lastBattle && dismissed !== `${game.lastBattle.title}#${game.lastBattle.seq}` ? game.lastBattle : null;
   const view = live || done;
   $('battle').classList.toggle('hidden', !view);
+  sound.setScene(view ? 'battle' : 'map');
   if (!view) { st = null; return; }
   setup();
   const fresh = !st || st.view.title !== view.title;
@@ -199,8 +201,8 @@ function renderPanel() {
   el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => pickMode(b.dataset.mode)));
   el.querySelectorAll('[data-sq]').forEach((b) => (b.onclick = () => { sel = b.dataset.sq; renderPanel(); draw(); }));
   $('btPass')?.addEventListener('click', () => order({ kind: 'pass' }));
-  $('btReady')?.addEventListener('click', () => order({ kind: 'ready' }));
-  $('btClose')?.addEventListener('click', () => { dismissed = `${v.title}#${v.seq}`; $('battle').classList.add('hidden'); st = null; });
+  $('btReady')?.addEventListener('click', () => { sound.sfx('ready'); order({ kind: 'ready' }); });
+  $('btClose')?.addEventListener('click', () => { dismissed = `${v.title}#${v.seq}`; $('battle').classList.add('hidden'); st = null; sound.setScene('map'); });
   $('btAnim')?.addEventListener('change', (e) => { animate = e.target.checked; });
   renderHover();
 }
@@ -223,17 +225,37 @@ function renderHover() {
   el.innerHTML = t;
 }
 
+// ---------- Sound ----------
+
+// The gun report as a shot starts; the hit or miss sounds when it lands (in tick).
+function soundFor(e) {
+  const q = st.view.squads.find((x) => x.id === e.id);
+  const kind = e.weapon || q?.kind;
+  if (e.kind === 'fire') {
+    sound.sfx({ inf: 'mg', tank: 'cannon', at: 'antitank', gun: e.indirect ? 'howitzer' : 'cannon' }[kind] || 'rifle');
+    if (e.indirect) sound.sfx('whistle', 0.15);
+  } else if (e.kind === 'assault') { sound.sfx('mg'); sound.sfx('rifle', 0.2); sound.sfx('mg', 0.35); }
+  else if (e.kind === 'move') {
+    const ms = Math.max(1, e.path.length - 1) * stepMs(e);
+    if (kind === 'tank') sound.engine(ms, true);
+    else if (kind === 'gun' || kind === 'at') { sound.engine(ms, false); }
+    else sound.footsteps(ms);
+  }
+}
+
 // ---------- Drawing ----------
 
 function tick() {
   if (!st) return;
   const now = performance.now();
-  if (!playing && queue.length) { playing = { e: queue.shift(), t0: now }; }
+  if (!playing && queue.length) { playing = { e: queue.shift(), t0: now }; soundFor(playing.e); }
   if (playing) {
     const e = playing.e, el = now - playing.t0;
-    const dur = e.kind === 'move' ? Math.max(1, e.path.length - 1) * 110 : e.kind === 'fire' || e.kind === 'assault' ? 520 : 250;
+    const dur = e.kind === 'move' ? Math.max(1, e.path.length - 1) * stepMs(e) : e.kind === 'fire' || e.kind === 'assault' ? 520 : 250;
     if (el >= dur) {
       // A hit that does damage explodes; a miss or a saved hit kicks up sand.
+      if ((e.kind === 'fire' || e.kind === 'assault') && e.to) sound.sfx(e.dmg ? 'explosion' : 'thud');
+      if (e.kind === 'boom') sound.sfx('explosion');
       if ((e.kind === 'fire' || e.kind === 'assault') && e.to) fx.push({ kind: e.dmg ? 'fx-explosion' : 'fx-dust', at: e.to, t0: now, frames: e.dmg ? 6 : 4, ms: e.dmg ? 110 : 90 });
       if (e.kind === 'boom') fx.push({ kind: 'fx-explosion', at: e.at, t0: now, frames: 6, ms: 110 });
       playing = null;
@@ -242,7 +264,7 @@ function tick() {
   // Vehicles throw up dust behind them as they drive.
   if (playing?.e.kind === 'move' && !playing.e.rout) {
     const e = playing.e, q = st.view.squads.find((x) => x.id === e.id);
-    const step = Math.floor((now - playing.t0) / 110);
+    const step = Math.floor((now - playing.t0) / stepMs(e));
     if (q && q.kind !== 'inf' && step > (playing.dust ?? -1) && step < e.path.length - 1) {
       playing.dust = step;
       fx.push({ kind: 'fx-dust', at: e.path[step], t0: now, frames: 4, ms: 140, small: true });
@@ -253,14 +275,28 @@ function tick() {
 }
 
 // Where to draw a squad right now: along its path if it is moving, or where its next queued move starts.
+// Time per cell when a squad moves: men walk, guns are manhandled, tanks drive; a rout is a run.
+const KIND_OF = (id) => st?.view.squads.find((q) => q.id === id)?.kind;
+export const stepMs = (e) => (e.rout ? 150 : { inf: 300, gun: 280, at: 260, tank: 170 }[KIND_OF(e.id)] || 200);
+const FACE = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+const faceOf = (a, b) => FACE.findIndex(([dx, dy]) => dx === Math.sign(b[0] - a[0]) && dy === Math.sign(b[1] - a[1]));
+
+// Where and how to draw a squad right now: along its path if it is moving (turned to face each step, with a walking bob or
+// an engine's rock), or where its next queued move starts.
 function drawPos(s) {
   if (playing?.e.kind === 'move' && playing.e.id === s.id) {
-    const p = playing.e.path, t = (performance.now() - playing.t0) / 110;
+    const e = playing.e, p = e.path, el = performance.now() - playing.t0, t = el / stepMs(e);
     const i = Math.min(p.length - 1, Math.floor(t)), j = Math.min(p.length - 1, i + 1), f = Math.min(1, t - i);
-    return [p[i][0] + (p[j][0] - p[i][0]) * f, p[i][1] + (p[j][1] - p[i][1]) * f];
+    const face = i < p.length - 1 ? faceOf(p[i], p[j]) : -1;
+    const moving = i < p.length - 1;
+    const bob = !moving ? 0 : s.kind === 'inf' ? -Math.abs(Math.sin(el / 95)) * 1.4 : s.kind === 'tank' ? Math.sin(el / 45) * 0.35 : -Math.abs(Math.sin(el / 140)) * 0.6;
+    const pos = [p[i][0] + (p[j][0] - p[i][0]) * f, p[i][1] + (p[j][1] - p[i][1]) * f];
+    pos.anim = { facing: face >= 0 ? face : null, bob, step: Math.floor(el / 190) % 2 };
+    return pos;
   }
   const pending = queue.find((e) => e.kind === 'move' && e.id === s.id);
-  return pending ? pending.path[0] : s.pos;
+  if (pending) { const p0 = [...pending.path[0]]; const f0 = pending.path[1] ? faceOf(pending.path[0], pending.path[1]) : -1; p0.anim = { facing: null, bob: 0, prevFacing: f0 }; return p0; }
+  return s.pos;
 }
 
 function draw() {
@@ -391,13 +427,15 @@ function propsFor(v) {
 }
 
 function drawSquad(x, q, p) {
-  const [sx, sy] = toScreen(...p);
-  const rx = Math.round(sx), ry = Math.round(sy);
+  const [sx, sy0] = toScreen(...p);
+  const sy = sy0 + (p.anim?.bob || 0);
+  const facing = p.anim?.facing ?? q.facing ?? 0;
+  const rx = sx, ry = sy; // no rounding: the field is drawn smooth, and the bob is a fraction of a unit
   if (q.status === 'destroyed') { blit(x, art('unit-wreck', q.facing ?? 0), rx - 12, ry - 18); return; }
   if (q.id === sel) { outline(x, q.pos, '#ffe066', null); }
   if (q.dug) blit(x, art('prop-sandbags'), rx - 11, ry - 7);
-  teamRing(x, rx, ry, q.side);
-  blit(x, art(`unit-${q.kind}-${q.side}`, q.facing ?? 0), rx - SPRITE / 2, ry - 18);
+  teamRing(x, rx, sy0, q.side); // the ring stays on the ground while the unit bobs
+  blit(x, art(`unit-${q.kind}-${q.side}`, facing), rx - SPRITE / 2, ry - 18);
   // Strength bar, pins and status above the sprite.
   const frac = q.toe / Math.max(1, q.toe0);
   x.fillStyle = '#1a120a'; x.fillRect(rx - 7, ry - 21, 14, 3);

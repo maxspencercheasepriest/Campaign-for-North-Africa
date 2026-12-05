@@ -13,7 +13,7 @@ import { previewAttack, createGame, submitOrders, unready, act, viewFor, current
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, '..');
 const STATIC_ROOTS = { '/shared/': path.join(SRC, 'shared'), '/': path.join(SRC, 'client') };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.md': 'text/plain; charset=utf-8' };
 
 export function startServer({ port = 0, savePath = null, hostToken = crypto.randomBytes(16).toString('hex') } = {}) {
   let room = {

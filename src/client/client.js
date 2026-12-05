@@ -9,6 +9,7 @@ import { TERRAIN, HEXSIDES, STACKING_POINTS, NON_MOTORISED_VOLUNTARY_LIMIT, CP, 
 import { BASICS, stepHelp } from './tutorial.js';
 import { installExtras, goLink, linkHexes } from './extras.js';
 import { renderBattle } from './battle.js';
+import { installSoundControls, sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1323,6 +1324,10 @@ window.__desertCommand = {
     drawMap();
   },
 };
+
+installSoundControls();
+// A soft click on every button press.
+document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
 
 installExtras(Object.assign(extras, {
   $, view, canvas, ctx, drawMap, send, toast, centre, hexPath, sharedEdge, TILES, MAP, LOCATIONS, VISION_RANGE, COLORS,
