@@ -8,6 +8,11 @@ anchor and pack the frames into one strip, named and sized as in docs/ART-ASSETS
     python tools/art/pack.py tile-sand     my_frames/sand.png
     python tools/art/pack.py prop-palm     palm1.png palm2.png
 
+A whole sheet with the frames on a grid works too: --sheet 4x2 cuts it into 4 columns and 2 rows (read left to right, top to
+bottom), and --order 7,0,1,2,3,4,5,6 says which cell is each output frame (here the sheet started at facing NE):
+
+    python tools/art/pack.py unit-tank-cw tanks.png --sheet 4x2 --order 1,2,3,4,5,6,7,0
+
 Writes src/client/art/<name>.png. Options: --colors 32 (limit the palette), --key ff00ff (background colour), --tolerance 60.
 """
 import argparse, os, sys
@@ -39,7 +44,7 @@ def remove_background(img, key, tol):
             r, g, b, a = px[x, y]
             if abs(r - kr) + abs(g - kg) + abs(b - kb) <= tol:
                 px[x, y] = (0, 0, 0, 0)
-            elif r > 180 and b > 180 and g < 120:  # magenta fringe left by anti-aliasing
+            elif min(r, b) - g > 35:  # magenta blended into the edge by anti-aliasing
                 px[x, y] = (0, 0, 0, 0)
     return img
 
@@ -51,6 +56,29 @@ def trim(img):
     return img.crop(box)
 
 
+def drop_specks(img, smallest=4):
+    # Thin details (aerials, flag poles, smoke wisps) vanish when shrunk and leave floating dots: remove those.
+    px = img.load()
+    seen = set()
+    for y in range(img.height):
+        for x in range(img.width):
+            if (x, y) in seen or px[x, y][3] == 0:
+                continue
+            comp, stack = [], [(x, y)]
+            seen.add((x, y))
+            while stack:
+                cx, cy = stack.pop()
+                comp.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < img.width and 0 <= ny < img.height and (nx, ny) not in seen and px[nx, ny][3]:
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(comp) < smallest:
+                for cx, cy in comp:
+                    px[cx, cy] = (0, 0, 0, 0)
+    return img
+
+
 def scale_for(imgs, w, h, mode):
     # One scale for every frame of a strip, so a tank is the same size whichever way it faces.
     room_w, room_h = {'tile': (32, 24), 'unit': (22, 20)}.get(mode, (w, h))
@@ -58,7 +86,11 @@ def scale_for(imgs, w, h, mode):
 
 
 def place(img, s, w, h, mode):
-    img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.NEAREST)
+    size = (max(1, round(img.width * s)), max(1, round(img.height * s)))
+    # Big generated pictures are averaged down (cleaner than dropping pixels), then edges made hard again.
+    img = img.resize(size, Image.BOX if s < 0.5 else Image.NEAREST)
+    img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 110 else 0))
+    img = drop_specks(img)
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     if mode == 'tile':  # diamond in the bottom 16 rows, anything taller rises into the top 8
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
@@ -78,10 +110,20 @@ def main():
     ap.add_argument('--key', default='ff00ff')
     ap.add_argument('--tolerance', type=int, default=60)
     ap.add_argument('--colors', type=int, default=0)
+    ap.add_argument('--sheet', default='')
+    ap.add_argument('--order', default='')
     a = ap.parse_args()
     w, h, mode = spec_for(a.name)
     key = tuple(int(a.key[i:i + 2], 16) for i in (0, 2, 4))
-    raw = [trim(remove_background(Image.open(f), key, a.tolerance)) for f in a.frames]
+    pics = [Image.open(f) for f in a.frames]
+    if a.sheet:
+        cols, rows = (int(v) for v in a.sheet.lower().split('x'))
+        sheet = pics[0]
+        cw, ch = sheet.width / cols, sheet.height / rows
+        pics = [sheet.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))) for r in range(rows) for c in range(cols)]
+    if a.order:
+        pics = [pics[int(i)] for i in a.order.split(',')]
+    raw = [trim(remove_background(p, key, a.tolerance)) for p in pics]
     scale = scale_for(raw, w, h, mode)
     frames = [place(i, scale, w, h, mode) for i in raw]
     strip = Image.new('RGBA', (w * len(frames), h), (0, 0, 0, 0))

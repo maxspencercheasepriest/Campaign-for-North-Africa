@@ -117,6 +117,13 @@ python tools/art/pack.py fx-explosion boom1.png boom2.png boom3.png boom4.png bo
 
 It writes `src/client/art/<name>.png`. Then run `npm run server` and open http://127.0.0.1:47430/battle-preview.html to see it in place.
 
+### Lessons from the first batch (December 2026)
+
+- **A 4 × 2 sheet of the 8 facings works well** for tanks and guns, as long as every cell holds one object. Pack it with `--sheet 4x2`. If the sheet starts with the unit facing right (NE) instead of down-right (E), add `--order 1,2,3,4,5,6,7,0`.
+- **Infantry needs drawing for its tiny size.** A section in a 24 × 24 frame is 4 or 5 men about 8 pixels tall, and detailed soldiers turn into brown blobs when shrunk that far. Ask for *"a section of 4 soldiers, drawn as tiny chunky pixel figures about 8 pixels tall, simple silhouettes, readable at very small size"*, one image per facing, with the whole section in it.
+- **Keep the background a pure magenta that no colour in the sprite is close to.** Pink skin, red uniforms and translucent smoke near magenta get cut out or tinted purple.
+- **Thin things disappear.** Aerials, flagpoles and smoke wisps vanish at 24 pixels (the packer removes the leftover specks), so don't rely on them to show the side. The team ring does that.
+
 ## Fixing common problems
 
 | Problem | Fix |

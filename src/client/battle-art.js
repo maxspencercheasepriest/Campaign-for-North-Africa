@@ -24,7 +24,7 @@ export const ART = {
   'unit-inf-axis': { w: 24, h: 24, frames: 8 }, 'unit-inf-cw': { w: 24, h: 24, frames: 8 },
   'unit-gun-axis': { w: 24, h: 24, frames: 8 }, 'unit-gun-cw': { w: 24, h: 24, frames: 8 },
   'unit-at-axis': { w: 24, h: 24, frames: 8 }, 'unit-at-cw': { w: 24, h: 24, frames: 8 },
-  'unit-wreck': { w: 24, h: 24 },
+  'unit-wreck': { w: 24, h: 24, frames: 8 },
   'fx-muzzle': { w: 12, h: 12, frames: 3 }, 'fx-explosion': { w: 24, h: 24, frames: 6 }, 'fx-dust': { w: 16, h: 12, frames: 4 },
   'obj-flag-axis': { w: 12, h: 16 }, 'obj-flag-cw': { w: 12, h: 16 }, 'obj-flag-none': { w: 12, h: 16 },
   'icon-pin': { w: 5, h: 5 }, 'icon-rout': { w: 7, h: 9 },
@@ -98,7 +98,7 @@ function placeholder(name, f, x, spec) {
   if (name.startsWith('prop-')) return prop(name.slice(5), f, x, spec);
   if (name.startsWith('unit-')) {
     const [, kind, side] = name.split('-');
-    if (kind === 'wreck') return wreck(x);
+    if (kind === 'wreck') return wreck(x, f);
     return unit(kind, side, f, x);
   }
   if (name === 'fx-muzzle') { const r = 2 + f * 2; x.fillStyle = ['#fff6c0', '#ffd25a', '#ff8a2a'][f]; x.beginPath(); x.arc(6, 6, r, 0, 7); x.fill(); return; }
@@ -230,9 +230,6 @@ function unit(kind, side, f, x) {
   const c = PAL[side];
   const cx = 12, cy = 18;
   x.imageSmoothingEnabled = false;
-  // Team colour ring under every unit, so sides read at a glance.
-  x.fillStyle = PAL.shadow; x.beginPath(); x.ellipse(cx + 1, cy + 1, 10, 5, 0, 0, 7); x.fill();
-  x.strokeStyle = c.team; x.lineWidth = 1; x.beginPath(); x.ellipse(cx, cy, 10, 5, 0, 0, 7); x.stroke();
   const [dx, dy] = DIRS[f];
   if (kind === 'tank') {
     box(x, f, 0.62, 0.36, 4, cx, cy, c);
@@ -271,8 +268,14 @@ function soldier(x, sx, sy, c, dx = 1, step = 0) {
   px(x, PAL.ink, sx + (dx >= 0 ? 2 : -2), sy - 5, 1, 3); // rifle
 }
 
-function wreck(x) {
+// The team ring the battle screen draws under every unit (real art or placeholder), so sides read at a glance.
+export function teamRing(x, cx, cy, side) {
+  x.fillStyle = PAL.shadow; x.beginPath(); x.ellipse(cx + 1, cy + 1, 10, 5, 0, 0, 7); x.fill();
+  x.strokeStyle = PAL[side].team; x.lineWidth = 1; x.beginPath(); x.ellipse(cx, cy, 10, 5, 0, 0, 7); x.stroke();
+}
+
+function wreck(x, f = 1) {
   x.fillStyle = PAL.shadow; x.beginPath(); x.ellipse(12, 18, 9, 4, 0, 0, 7); x.fill();
-  box(x, 1, 0.55, 0.34, 3, 12, 18, { body: '#4a4036', dark: '#2e2820', light: '#5c5044' });
+  box(x, f, 0.55, 0.34, 3, 12, 18, { body: '#4a4036', dark: '#2e2820', light: '#5c5044' });
   px(x, '#ff8a2a', 11, 12, 2, 1); px(x, 'rgba(60,55,50,0.7)', 9, 6, 4, 5);
 }

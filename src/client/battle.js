@@ -3,7 +3,7 @@
 
 import { CELL, reach, shotOdds, rangeOf, cellKey, dist } from '/shared/battle.js';
 import { WEAPONS } from '/shared/weapons.js';
-import { art, loadArt, TILE_W, TILE_H, SPRITE } from './battle-art.js';
+import { art, loadArt, teamRing, TILE_W, TILE_H, SPRITE } from './battle-art.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -319,9 +319,10 @@ function propsFor(v) {
 function drawSquad(x, q, p) {
   const [sx, sy] = toScreen(...p);
   const rx = Math.round(sx), ry = Math.round(sy);
-  if (q.status === 'destroyed') { x.drawImage(art('unit-wreck'), rx - 12, ry - 18); return; }
+  if (q.status === 'destroyed') { x.drawImage(art('unit-wreck', q.facing ?? 0), rx - 12, ry - 18); return; }
   if (q.id === sel) { outline(x, q.pos, '#ffe066', null); }
   if (q.dug) x.drawImage(art('prop-sandbags'), rx - 10, ry - 6);
+  teamRing(x, rx, ry, q.side);
   x.drawImage(art(`unit-${q.kind}-${q.side}`, q.facing ?? 0), rx - SPRITE / 2, ry - 18);
   // Strength bar, pins and status above the sprite.
   const frac = q.toe / Math.max(1, q.toe0);
