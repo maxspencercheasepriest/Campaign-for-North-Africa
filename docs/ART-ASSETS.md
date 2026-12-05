@@ -2,6 +2,8 @@
 
 The battle screen works today with placeholder art drawn in code. Each file below replaces one placeholder as soon as it's dropped into `src/client/art/` with that exact name. Nothing else has to change. To see new art in place, run `npm run server` and open http://127.0.0.1:47430/battle-preview.html (a demo battle the computer plays). Try `?terrain=majorcity&coast=1&road=1&fort=1` for the other terrain.
 
+Ready-to-paste prompts for an image generator, and a script that turns its pictures into these files, are in **[ART-PROMPTS.md](ART-PROMPTS.md)**.
+
 ## Style
 
 - **Isometric pixel art, 2:1.** A ground tile is a 32 × 16 diamond, and the game scales it up with hard pixels, so draw at 1×.
