@@ -15,7 +15,9 @@ Ready-to-paste prompts for an image generator, and a script that turns its pictu
 - **Anchors.** Tiles: the diamond sits in the **bottom 16 pixels** of a 32 × 24 image, and the top 8 pixels are for things that stick up (ridge tops, houses). Units: the 24 × 24 frame has its **feet at (12, 18)**. Props: **bottom centre** of the image.
 - **Facings.** 8 frames, in this order: **E, SE, S, SW, W, NW, N, NE** in grid directions. On screen, grid East points down and to the right, and grid North points up and to the right. Attackers start facing North (towards the enemy, up the screen), and defenders face South.
 
-## 1. Ground tiles (32 × 24, one frame)
+## 1. Ground tiles (32 × 32, one frame; 128 × 128 pixels at 4×)
+
+The diamond sits in the bottom 16 units; houses, palms and rock piles may rise into the 16 above it.
 
 | File | What it is |
 |---|---|
@@ -30,7 +32,11 @@ Ready-to-paste prompts for an image generator, and a script that turns its pictu
 | `tile-ruins.png` | Broken walls and rubble. |
 | `tile-marsh.png` | Salt flat, pale and cracked. |
 | `tile-mines.png` | Sand with a warning marker. The wire and posts are separate props. |
-| `tile-water.png` | Sea, **4 frames** of gentle movement (128 × 24). |
+| `tile-water.png` | Sea, **4 frames** of gentle movement. |
+| `tile-rocks.png`, `tile-rockpile.png` | Variants mixed into rocky ground. |
+| `tile-bush.png`, `tile-bushlarge.png` | Variants mixed into scrub. |
+| `tile-wire.png`, `tile-tanktrap.png` | Variants mixed into minefields. |
+| `tile-palm.png` | Sand with palms, used along the shore. |
 
 ## 2. Units (24 × 24, 8 facings: 192 × 24 strips)
 

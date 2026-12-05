@@ -3,7 +3,7 @@
 
 import { CELL, reach, shotOdds, rangeOf, cellKey, dist } from '/shared/battle.js';
 import { WEAPONS } from '/shared/weapons.js';
-import { art, loadArt, teamRing, RES, TILE_W, TILE_H, SPRITE } from './battle-art.js';
+import { art, loadArt, hasArt, teamRing, RES, TILE_W, TILE_H, SPRITE } from './battle-art.js';
 
 // Art canvases are RES times finer than the field's coordinates; draw them at their logical size.
 const blit = (x, a, dx, dy) => x.drawImage(a, dx, dy, a.lw, a.lh);
@@ -256,7 +256,7 @@ function draw() {
     if (gy < 0 || gy >= v.h) continue;
     const [sx, sy] = toScreen(gx, gy);
     const t = v.grid[gy][gx];
-    blit(x, art(`tile-${t}`, t === 'water' ? Math.floor(performance.now() / 400 + gx + gy) % 4 : 0), sx - 16, sy - 16);
+    blit(x, art(tileName(v, gx, gy), t === 'water' ? Math.floor(performance.now() / 400 + gx + gy) % 4 : 0), sx - 16, sy - 24);
   }
   // Movement and range overlays for the selected squad.
   const s = mySquad();
@@ -303,10 +303,20 @@ function draw() {
   }
 }
 
+// Which tile picture a cell uses: its terrain, or (when that art exists) a variant chosen by position, the same for every player.
+const VARIANTS = { rough: ['rough', 'rough', 'rocks', 'rockpile'], scrub: ['scrub', 'bush', 'bush', 'bushlarge'], mines: ['mines', 'wire', 'wire', 'tanktrap'] };
+function tileName(v, gx, gy) {
+  const t = v.grid[gy][gx];
+  const r = ((gx * 7919 + gy * 104729) >>> 0) % 997 / 997;
+  if (t === 'sand' && r < 0.45 && ['water'].some((w) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => v.grid[gy + b]?.[gx + a] === w)) && hasArt('tile-palm')) return 'tile-palm';
+  const opts = (VARIANTS[t] || [t]).filter((n) => n === t || hasArt(`tile-${n}`));
+  return `tile-${opts[Math.floor(r * opts.length)]}`;
+}
+
 // Scenery dressing, decided by each cell's terrain and position so every player sees the same field.
 const propCache = new Map();
 function propsFor(v) {
-  const k = v.grid.map((r) => r.join('')).join('|');
+  const k = v.grid.map((r) => r.join('')).join('|') + hasArt('tile-wire') + hasArt('tile-palm');
   if (propCache.has(k)) return propCache.get(k);
   const out = [];
   const h = (a, b, n) => { let z = (a * 73856093) ^ (b * 19349663) ^ (n * 83492791); z = Math.imul(z ^ (z >>> 13), 0x5bd1e995); return ((z ^ (z >>> 15)) >>> 0) / 4294967296; };
@@ -315,11 +325,12 @@ function propsFor(v) {
     const t = v.grid[gy][gx], r = h(gx, gy, 1), dx = Math.round((h(gx, gy, 2) - 0.5) * 12), dy = Math.round((h(gx, gy, 3) - 0.5) * 6);
     const add = (name, frames = 1) => out.push({ cell: [gx, gy], name, f: Math.floor(h(gx, gy, 4) * frames), dx, dy });
     // Scrub, rocks and ruins are in the tile art itself; props add a little extra on top.
-    if (t === 'rough' && r < 0.2) add('prop-boulders', 2);
-    else if (t === 'mines') add(r < 0.5 ? 'prop-wire' : 'prop-tanktrap');
-    else if (t === 'sand' && near(gx, gy, 'water') && r < 0.5) add('prop-palm', 2);
-    else if (t === 'sand' && r < 0.08) add('prop-bush', 3);
-    else if (t === 'sand' && r > 0.95) add('prop-rock', 3);
+    const realTiles = hasArt('tile-wire');
+    if (t === 'rough' && r < 0.2 && !realTiles) add('prop-boulders', 2);
+    else if (t === 'mines' && !realTiles) add(r < 0.5 ? 'prop-wire' : 'prop-tanktrap');
+    else if (t === 'sand' && near(gx, gy, 'water') && r < 0.5 && !hasArt('tile-palm')) add('prop-palm', 2);
+    else if (t === 'sand' && r < 0.08 && !realTiles) add('prop-bush', 3);
+    else if (t === 'sand' && r > 0.95 && !realTiles) add('prop-rock', 3);
   }
   propCache.set(k, out);
   return out;

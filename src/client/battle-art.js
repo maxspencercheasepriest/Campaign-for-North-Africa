@@ -15,9 +15,13 @@ export const FACINGS = 8; // 0 = east (grid +x), then clockwise in grid space: S
 
 // name -> { w, h, frames } : the PNG is a horizontal strip of `frames` frames, each w x h.
 export const ART = {
-  'tile-sand': { w: 32, h: 24 }, 'tile-scrub': { w: 32, h: 24 }, 'tile-rough': { w: 32, h: 24 }, 'tile-ridge': { w: 32, h: 24 },
-  'tile-wadi': { w: 32, h: 24 }, 'tile-town': { w: 32, h: 24 }, 'tile-marsh': { w: 32, h: 24 }, 'tile-mines': { w: 32, h: 24 },
-  'tile-track': { w: 32, h: 24 }, 'tile-dune': { w: 32, h: 24 }, 'tile-ruins': { w: 32, h: 24 }, 'tile-water': { w: 32, h: 24, frames: 4 },
+  'tile-sand': { w: 32, h: 32 }, 'tile-scrub': { w: 32, h: 32 }, 'tile-rough': { w: 32, h: 32 }, 'tile-ridge': { w: 32, h: 32 },
+  'tile-wadi': { w: 32, h: 32 }, 'tile-town': { w: 32, h: 32 }, 'tile-marsh': { w: 32, h: 32 }, 'tile-mines': { w: 32, h: 32 },
+  'tile-track': { w: 32, h: 32 }, 'tile-dune': { w: 32, h: 32 }, 'tile-ruins': { w: 32, h: 32 }, 'tile-water': { w: 32, h: 32, frames: 4 },
+  // Variants: the field mixes these in for variety (rough, scrub and minefields) and puts palms on the shore.
+  'tile-rocks': { w: 32, h: 32, base: 'rough' }, 'tile-rockpile': { w: 32, h: 32, base: 'rough' },
+  'tile-bush': { w: 32, h: 32, base: 'scrub' }, 'tile-bushlarge': { w: 32, h: 32, base: 'scrub' },
+  'tile-wire': { w: 32, h: 32, base: 'mines' }, 'tile-tanktrap': { w: 32, h: 32, base: 'mines' }, 'tile-palm': { w: 32, h: 32, base: 'sand' },
   // Props stand on top of the ground, feet at the bottom centre of the image. Several variants of each look less repetitive.
   'prop-bush': { w: 12, h: 10, frames: 3 }, 'prop-rock': { w: 14, h: 10, frames: 3 }, 'prop-boulders': { w: 24, h: 18, frames: 2 },
   'prop-palm': { w: 16, h: 26, frames: 2 }, 'prop-ruin': { w: 20, h: 20, frames: 2 }, 'prop-wire': { w: 20, h: 8 },
@@ -61,6 +65,8 @@ export function loadArt(base = 'art/', notify = () => {}) {
 }
 
 // Returns a canvas or image for `name`, frame `f`.
+export const hasArt = (name) => loaded.has(name);
+
 export function art(name, f = 0) {
   const k = `${name}#${f}`;
   if (cache.has(k)) return cache.get(k);
@@ -105,7 +111,7 @@ function diamond(x, cols, seed, top = 8) {
 function px(x, c, a, b, w = 1, h = 1) { x.fillStyle = c; x.fillRect(a, b, w, h); }
 
 function placeholder(name, f, x, spec) {
-  if (name.startsWith('tile-')) return tile(name.slice(5), x, f);
+  if (name.startsWith('tile-')) { x.translate(0, 8); return tile(spec.base || name.slice(5), x, f); } // diamond sits in the bottom 16 units
   if (name.startsWith('prop-')) return prop(name.slice(5), f, x, spec);
   if (name.startsWith('unit-')) {
     const [, kind, side] = name.split('-');

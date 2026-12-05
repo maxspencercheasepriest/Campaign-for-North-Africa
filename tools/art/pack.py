@@ -21,7 +21,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # name prefix -> (frame w, frame h, how to anchor)
 SIZES = {
-    'tile-': (32, 24, 'tile'), 'unit-': (24, 24, 'unit'), 'fx-explosion': (24, 24, 'centre'), 'fx-muzzle': (12, 12, 'centre'),
+    'tile-': (32, 32, 'tile'), 'unit-': (24, 24, 'unit'), 'fx-explosion': (24, 24, 'centre'), 'fx-muzzle': (12, 12, 'centre'),
     'fx-dust': (16, 12, 'bottom'), 'obj-flag': (12, 16, 'bottom'), 'icon-pin': (5, 5, 'centre'), 'icon-rout': (7, 9, 'bottom'),
     'prop-bush': (12, 10, 'bottom'), 'prop-rock': (14, 10, 'bottom'), 'prop-boulders': (24, 18, 'bottom'), 'prop-palm': (16, 26, 'bottom'),
     'prop-ruin': (20, 20, 'bottom'), 'prop-wire': (20, 8, 'bottom'), 'prop-tanktrap': (10, 10, 'bottom'), 'prop-sandbags': (20, 10, 'bottom'),
@@ -122,7 +122,7 @@ def place(img, s, w, h, mode, squash=1.0, res=4):
     img.putalpha(img.getchannel('A').point(lambda v: 0 if v < 40 else v))
     img = drop_specks(img)
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    if mode == 'tile':  # diamond in the bottom 16 rows, anything taller rises into the top 8
+    if mode == 'tile':  # diamond in the bottom 16 units, anything taller (houses, palms) rises into the 16 above
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
     elif mode == 'unit':  # feet at (12, 18)
         out.paste(img, (12 * res - img.width // 2, min(h - img.height, 20 * res - img.height)), img)
