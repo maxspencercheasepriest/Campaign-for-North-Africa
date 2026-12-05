@@ -6,7 +6,7 @@ Ready-to-paste prompts for an image generator, and a script that turns its pictu
 
 ## Style
 
-- **Isometric pixel art, 2:1.** A ground tile is a 32 × 16 diamond, and the game scales it up with hard pixels, so draw at 1×.
+- **Isometric, 2:1, drawn at 4×.** Sizes below are in field units. The game stores art at 4 pixels per unit (a tile file is 128 × 96 per frame, a unit 96 × 96) and draws it smoothly, so it doesn't look blocky. `tools/art/pack.py` produces exactly that from big pictures. Files at 1× still load.
 - **Light from the top left.** Shadows fall to the bottom right, as in the concept sheets.
 - **Palette.** Warm sand (`#d2a66e`, `#dbb278`, `#a88052`), warm rock (`#8e7056`, `#4b3a35`), olive scrub, and stone-white buildings. Use a hard 1-pixel dark outline only where it helps a shape read.
 - **Team colours.** Axis red `#c8463a`, Commonwealth blue `#3d72c4`. The game draws the team ring under each unit itself, so sprites don't need it. A small touch of team colour on the sprite (a pennant or hull marking) still helps.

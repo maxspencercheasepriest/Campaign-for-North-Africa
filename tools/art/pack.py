@@ -79,23 +79,53 @@ def drop_specks(img, smallest=4):
     return img
 
 
+def largest_only(img):
+    # Keeps the biggest connected shape: drops labels and stray bits that sit apart from the sprite.
+    px = img.load()
+    seen, best = set(), []
+    for y in range(img.height):
+        for x in range(img.width):
+            if (x, y) in seen or px[x, y][3] == 0:
+                continue
+            comp, stack = [], [(x, y)]
+            seen.add((x, y))
+            while stack:
+                cx, cy = stack.pop()
+                comp.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < img.width and 0 <= ny < img.height and (nx, ny) not in seen and px[nx, ny][3]:
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(comp) > len(best):
+                best = comp
+    out = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    op = out.load()
+    for x, y in best:
+        op[x, y] = px[x, y]
+    return out
+
+
 def scale_for(imgs, w, h, mode):
     # One scale for every frame of a strip, so a tank is the same size whichever way it faces.
-    room_w, room_h = {'tile': (32, 24), 'unit': (22, 20)}.get(mode, (w, h))
+    if mode == 'tile':  # tiles are always exactly one tile wide
+        return min(32 / i.width for i in imgs)
+    room_w, room_h = {'unit': (22, 20)}.get(mode, (w, h))
     return min(min(room_w / i.width, room_h / i.height) for i in imgs)
 
 
-def place(img, s, w, h, mode):
-    size = (max(1, round(img.width * s)), max(1, round(img.height * s)))
-    # Big generated pictures are averaged down (cleaner than dropping pixels), then edges made hard again.
-    img = img.resize(size, Image.BOX if s < 0.5 else Image.NEAREST)
-    img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 110 else 0))
+def place(img, s, w, h, mode, squash=1.0, res=4):
+    # Everything is stored `res` times finer than the field's units; the game smooths it when drawing.
+    s *= res
+    w, h = w * res, h * res
+    size = (max(1, round(img.width * s)), max(1, round(img.height * s * (squash if mode == 'tile' else 1))))
+    img = img.resize(size, Image.LANCZOS)
+    img.putalpha(img.getchannel('A').point(lambda v: 0 if v < 40 else v))
     img = drop_specks(img)
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     if mode == 'tile':  # diamond in the bottom 16 rows, anything taller rises into the top 8
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
     elif mode == 'unit':  # feet at (12, 18)
-        out.paste(img, (12 - img.width // 2, min(h - img.height, 20 - img.height)), img)
+        out.paste(img, (12 * res - img.width // 2, min(h - img.height, 20 * res - img.height)), img)
     elif mode == 'bottom':
         out.paste(img, ((w - img.width) // 2, h - img.height), img)
     else:
@@ -112,6 +142,9 @@ def main():
     ap.add_argument('--colors', type=int, default=0)
     ap.add_argument('--sheet', default='')
     ap.add_argument('--order', default='')
+    ap.add_argument('--res', type=int, default=4, help='pixels per field unit in the output (the game uses 4)')
+    ap.add_argument('--squash', type=float, default=0, help='tiles: vertical scale so the diamond is exactly 2:1 (0 = work it out from the first frame)')
+    ap.add_argument('--crop-bottom', type=float, default=0, help='fraction of each sheet cell to cut off the bottom (labels)')
     a = ap.parse_args()
     w, h, mode = spec_for(a.name)
     key = tuple(int(a.key[i:i + 2], 16) for i in (0, 2, 4))
@@ -120,15 +153,21 @@ def main():
         cols, rows = (int(v) for v in a.sheet.lower().split('x'))
         sheet = pics[0]
         cw, ch = sheet.width / cols, sheet.height / rows
-        pics = [sheet.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))) for r in range(rows) for c in range(cols)]
+        pics = [sheet.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch - ch * a.crop_bottom))) for r in range(rows) for c in range(cols)]
     if a.order:
         pics = [pics[int(i)] for i in a.order.split(',')]
-    raw = [trim(remove_background(p, key, a.tolerance)) for p in pics]
+    raw = [remove_background(p, key, a.tolerance) for p in pics]
+    if mode == 'tile':
+        raw = [largest_only(r) for r in raw]
+    raw = [trim(r) for r in raw]
     scale = scale_for(raw, w, h, mode)
-    frames = [place(i, scale, w, h, mode) for i in raw]
-    strip = Image.new('RGBA', (w * len(frames), h), (0, 0, 0, 0))
+    # A flat tile's diamond should be exactly twice as wide as tall; generated ones rarely are.
+    squash = a.squash or (0.5 / (raw[0].height / raw[0].width) if mode == 'tile' else 1)
+    frames = [place(i, scale, w, h, mode, squash, a.res) for i in raw]
+    fw = w * a.res
+    strip = Image.new('RGBA', (fw * len(frames), h * a.res), (0, 0, 0, 0))
     for i, f in enumerate(frames):
-        strip.paste(f, (i * w, 0), f)
+        strip.paste(f, (i * fw, 0), f)
     if a.colors:
         alpha = strip.getchannel('A').point(lambda v: 255 if v > 127 else 0)
         strip = strip.convert('RGB').quantize(a.colors, dither=Image.Dither.NONE).convert('RGBA')

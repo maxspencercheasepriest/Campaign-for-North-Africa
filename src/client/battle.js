@@ -3,7 +3,11 @@
 
 import { CELL, reach, shotOdds, rangeOf, cellKey, dist } from '/shared/battle.js';
 import { WEAPONS } from '/shared/weapons.js';
-import { art, loadArt, teamRing, TILE_W, TILE_H, SPRITE } from './battle-art.js';
+import { art, loadArt, teamRing, RES, TILE_W, TILE_H, SPRITE } from './battle-art.js';
+
+// Art canvases are RES times finer than the field's coordinates; draw them at their logical size.
+const blit = (x, a, dx, dy) => x.drawImage(a, dx, dy, a.lw, a.lh);
+const K = 3; // canvas pixels per field unit: the field is drawn at high resolution and smoothed, not as chunky pixels
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -36,7 +40,7 @@ function setup() {
   if (started) return;
   started = true;
   const c = $('battleCanvas');
-  c.width = W; c.height = H;
+  c.width = W * K; c.height = H * K;
   loadArt('art/', () => draw());
   c.addEventListener('mousemove', (e) => { hover = cellFromEvent(e); draw(); renderHover(); });
   c.addEventListener('mouseleave', () => { hover = null; draw(); });
@@ -238,15 +242,21 @@ function draw() {
   const v = st.view;
   const c = $('battleCanvas');
   const x = c.getContext('2d');
-  x.imageSmoothingEnabled = false;
+  x.setTransform(K, 0, 0, K, 0, 0);
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
   x.fillStyle = '#20180f'; x.fillRect(0, 0, W, H);
+  // A sand-coloured board under the tiles hides hairline seams between them.
+  x.fillStyle = '#c89c62'; x.beginPath();
+  [[-0.5, -0.5], [v.w - 0.5, -0.5], [v.w - 0.5, v.h - 0.5], [-0.5, v.h - 0.5]].forEach(([a, b], i) => { const [px, py] = toScreen(a, b); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+  x.closePath(); x.fill();
   // Ground, back to front.
   for (let s = 0; s < v.w + v.h - 1; s++) for (let gx = 0; gx < v.w; gx++) {
     const gy = s - gx;
     if (gy < 0 || gy >= v.h) continue;
     const [sx, sy] = toScreen(gx, gy);
     const t = v.grid[gy][gx];
-    x.drawImage(art(`tile-${t}`, t === 'water' ? Math.floor(performance.now() / 400 + gx + gy) % 4 : 0), sx - 16, sy - 16);
+    blit(x, art(`tile-${t}`, t === 'water' ? Math.floor(performance.now() / 400 + gx + gy) % 4 : 0), sx - 16, sy - 16);
   }
   // Movement and range overlays for the selected squad.
   const s = mySquad();
@@ -264,8 +274,8 @@ function draw() {
   if (hover) outline(x, hover, '#ffffff', null);
   // Objectives and units, sorted for depth.
   const things = [
-    ...propsFor(v).map((p) => ({ depth: p.cell[0] + p.cell[1] - 0.2, draw: () => { const [sx, sy] = toScreen(...p.cell); const a = art(p.name, p.f); x.drawImage(a, Math.round(sx + p.dx - a.width / 2), Math.round(sy + p.dy - a.height)); } })),
-    ...v.objectives.map((o) => ({ depth: o.pos[0] + o.pos[1] - 0.1, draw: () => { const [sx, sy] = toScreen(...o.pos); const who = o.holder === 'att' ? v.attSide : o.holder === 'def' ? v.defSide : 'none'; x.drawImage(art(`obj-flag-${who}`), sx - 3, sy - 22); } })),
+    ...propsFor(v).map((p) => ({ depth: p.cell[0] + p.cell[1] - 0.2, draw: () => { const [sx, sy] = toScreen(...p.cell); const a = art(p.name, p.f); blit(x, a, Math.round(sx + p.dx - a.lw / 2), Math.round(sy + p.dy - a.lh)); } })),
+    ...v.objectives.map((o) => ({ depth: o.pos[0] + o.pos[1] - 0.1, draw: () => { const [sx, sy] = toScreen(...o.pos); const who = o.holder === 'att' ? v.attSide : o.holder === 'def' ? v.defSide : 'none'; blit(x, art(`obj-flag-${who}`), sx - 3, sy - 22); } })),
     ...v.squads.filter((q) => q.status !== 'fled').map((q) => {
       const p = drawPos(q);
       return { depth: p[0] + p[1], draw: () => drawSquad(x, q, p) };
@@ -278,7 +288,7 @@ function draw() {
     const [tx, ty] = toScreen(...e.to);
     if (e.from) {
       const [fx0, fy0] = toScreen(...e.from);
-      if (f < 0.3) x.drawImage(art('fx-muzzle', Math.min(2, Math.floor(f * 10))), fx0 - 6, fy0 - 16);
+      if (f < 0.3) blit(x, art('fx-muzzle', Math.min(2, Math.floor(f * 10))), fx0 - 6, fy0 - 16);
       const lift = e.indirect ? Math.sin(f * Math.PI) * 60 : 0;
       const px = fx0 + (tx - fx0) * f, py = fy0 - 8 + (ty - fy0) * f - lift;
       x.fillStyle = e.indirect ? '#2a2016' : '#fff2a0';
@@ -289,7 +299,7 @@ function draw() {
   for (const f of fx) {
     const [sx, sy] = toScreen(...f.at), fr = Math.min(f.frames - 1, Math.floor((performance.now() - f.t0) / 80));
     const a = art(f.kind, fr);
-    x.drawImage(a, sx - a.width / 2, sy - a.height + 4);
+    blit(x, a, sx - a.lw / 2, sy - a.lh + 4);
   }
 }
 
@@ -304,9 +314,8 @@ function propsFor(v) {
   for (let gy = 0; gy < v.h; gy++) for (let gx = 0; gx < v.w; gx++) {
     const t = v.grid[gy][gx], r = h(gx, gy, 1), dx = Math.round((h(gx, gy, 2) - 0.5) * 12), dy = Math.round((h(gx, gy, 3) - 0.5) * 6);
     const add = (name, frames = 1) => out.push({ cell: [gx, gy], name, f: Math.floor(h(gx, gy, 4) * frames), dx, dy });
-    if (t === 'scrub') add('prop-bush', 3);
-    else if (t === 'rough') add(r < 0.35 ? 'prop-boulders' : 'prop-rock', r < 0.35 ? 2 : 3);
-    else if (t === 'ruins' && r < 0.6) add('prop-ruin', 2);
+    // Scrub, rocks and ruins are in the tile art itself; props add a little extra on top.
+    if (t === 'rough' && r < 0.2) add('prop-boulders', 2);
     else if (t === 'mines') add(r < 0.5 ? 'prop-wire' : 'prop-tanktrap');
     else if (t === 'sand' && near(gx, gy, 'water') && r < 0.5) add('prop-palm', 2);
     else if (t === 'sand' && r < 0.08) add('prop-bush', 3);
@@ -319,17 +328,17 @@ function propsFor(v) {
 function drawSquad(x, q, p) {
   const [sx, sy] = toScreen(...p);
   const rx = Math.round(sx), ry = Math.round(sy);
-  if (q.status === 'destroyed') { x.drawImage(art('unit-wreck', q.facing ?? 0), rx - 12, ry - 18); return; }
+  if (q.status === 'destroyed') { blit(x, art('unit-wreck', q.facing ?? 0), rx - 12, ry - 18); return; }
   if (q.id === sel) { outline(x, q.pos, '#ffe066', null); }
-  if (q.dug) x.drawImage(art('prop-sandbags'), rx - 10, ry - 6);
+  if (q.dug) blit(x, art('prop-sandbags'), rx - 10, ry - 6);
   teamRing(x, rx, ry, q.side);
-  x.drawImage(art(`unit-${q.kind}-${q.side}`, q.facing ?? 0), rx - SPRITE / 2, ry - 18);
+  blit(x, art(`unit-${q.kind}-${q.side}`, q.facing ?? 0), rx - SPRITE / 2, ry - 18);
   // Strength bar, pins and status above the sprite.
   const frac = q.toe / Math.max(1, q.toe0);
   x.fillStyle = '#1a120a'; x.fillRect(rx - 7, ry - 21, 14, 3);
   x.fillStyle = frac > 0.6 ? '#7ccf5a' : frac > 0.3 ? '#e8c040' : '#e05a3a'; x.fillRect(rx - 6, ry - 20, Math.max(1, Math.round(12 * frac)), 1);
-  for (let i = 0; i < Math.min(q.pins, 4); i++) x.drawImage(art('icon-pin'), rx - 7 + i * 4, ry - 27);
-  if (q.status === 'routed') x.drawImage(art('icon-rout'), rx + 6, ry - 28);
+  for (let i = 0; i < Math.min(q.pins, 4); i++) blit(x, art('icon-pin'), rx - 7 + i * 4, ry - 27);
+  if (q.status === 'routed') blit(x, art('icon-rout'), rx + 6, ry - 28);
   if (q.status === 'suppressed') { x.fillStyle = '#ffd040'; x.fillRect(rx + 8, ry - 27, 2, 4); x.fillRect(rx + 8, ry - 22, 2, 1); }
   if (q.own && q.done) { x.fillStyle = 'rgba(20,14,8,0.55)'; x.fillRect(rx + 6, ry - 18, 5, 5); x.fillStyle = '#c8c0a8'; x.fillRect(rx + 7, ry - 16, 3, 1); }
 }

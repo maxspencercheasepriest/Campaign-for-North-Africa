@@ -6,6 +6,8 @@
 //
 // The look: low-resolution isometric pixel art in a limited, warm desert palette, scaled up with hard pixels.
 
+// Art is drawn and stored at RES times the field's units, so it stays sharp and smooth on screen.
+export const RES = 4;
 export const TILE_W = 32; // isometric diamond, 2:1
 export const TILE_H = 16;
 export const SPRITE = 24; // unit sprite frame, feet at (12, 18)
@@ -64,12 +66,16 @@ export function art(name, f = 0) {
   if (cache.has(k)) return cache.get(k);
   const spec = ART[name];
   const c = document.createElement('canvas');
-  c.width = spec.w; c.height = spec.h;
+  c.width = spec.w * RES; c.height = spec.h * RES;
+  c.lw = spec.w; c.lh = spec.h; // logical size, in field units
   const x = c.getContext('2d');
-  x.imageSmoothingEnabled = false;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
   const img = loaded.get(name);
-  if (img) x.drawImage(img, f * spec.w, 0, spec.w, spec.h, 0, 0, spec.w, spec.h);
-  else placeholder(name, f, x, spec);
+  // A PNG may be at any resolution: each frame is its width divided by the frame count.
+  const fw = img ? img.width / (spec.frames || 1) : 0;
+  if (img) x.drawImage(img, f * fw, 0, fw, img.height, 0, 0, c.width, c.height);
+  else { x.scale(RES, RES); placeholder(name, f, x, spec); }
   cache.set(k, c);
   return c;
 }
@@ -81,12 +87,17 @@ function hash(n) { n = (n ^ 61) ^ (n >>> 16); n += n << 3; n ^= n >>> 4; n = Mat
 // Fills the diamond with a base colour and dithered speckles.
 function diamond(x, cols, seed, top = 8) {
   const cx = 16, cy = top + 8;
-  for (let py = 0; py < 16; py++) {
-    const half = py < 8 ? (py + 1) * 2 : (16 - py) * 2;
-    for (let px = cx - half; px < cx + half; px++) {
-      const r = hash(seed * 977 + py * 37 + px);
-      x.fillStyle = r < 0.62 ? cols[0] : r < 0.82 ? cols[1] : r < 0.94 ? cols[2] : cols[3] || cols[0];
-      x.fillRect(px, cy - 8 + py, 1, 1);
+  // Base colour, then fine grain at a quarter of a field unit, so the ground reads as texture rather than pixels.
+  x.fillStyle = cols[0];
+  x.beginPath(); x.moveTo(cx, cy - 8); x.lineTo(cx + 16, cy); x.lineTo(cx, cy + 8); x.lineTo(cx - 16, cy); x.closePath(); x.fill();
+  const q = 1 / RES;
+  for (let py = 0; py < 16; py += q) {
+    const d = py < 8 ? py : 16 - py, half = d * 2;
+    for (let px = cx - half; px < cx + half; px += q) {
+      const r = hash(Math.round(seed * 977 + py * 151 + px * 53 * RES));
+      if (r < 0.6) continue;
+      x.fillStyle = r < 0.8 ? cols[1] : r < 0.93 ? cols[2] : cols[3] || cols[1];
+      x.fillRect(px, cy - 8 + py, q, q);
     }
   }
 }
@@ -229,7 +240,6 @@ function box(x, f, l, w, h, cx, cy, c, lift = 0, shift = 0) {
 function unit(kind, side, f, x) {
   const c = PAL[side];
   const cx = 12, cy = 18;
-  x.imageSmoothingEnabled = false;
   const [dx, dy] = DIRS[f];
   if (kind === 'tank') {
     box(x, f, 0.62, 0.36, 4, cx, cy, c);
