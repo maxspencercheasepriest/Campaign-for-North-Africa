@@ -23,8 +23,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SIZES = {
     'tile-': (32, 32, 'tile'), 'unit-': (24, 24, 'unit'), 'fx-explosion': (24, 24, 'centre'), 'fx-muzzle': (12, 12, 'centre'),
     'fx-dust': (16, 12, 'bottom'), 'obj-flag': (12, 16, 'bottom'), 'icon-pin': (5, 5, 'centre'), 'icon-rout': (7, 9, 'bottom'),
-    'prop-bush': (12, 10, 'bottom'), 'prop-rock': (14, 10, 'bottom'), 'prop-boulders': (24, 18, 'bottom'), 'prop-palm': (16, 26, 'bottom'),
-    'prop-ruin': (20, 20, 'bottom'), 'prop-wire': (20, 8, 'bottom'), 'prop-tanktrap': (10, 10, 'bottom'), 'prop-sandbags': (20, 10, 'bottom'),
+    'prop-bush': (14, 12, 'bottom'), 'prop-rock': (14, 10, 'bottom'), 'prop-boulders': (24, 18, 'bottom'), 'prop-palm': (20, 32, 'bottom'),
+    'prop-ruin': (20, 20, 'bottom'), 'prop-wire': (24, 12, 'bottom'), 'prop-tanktrap': (12, 12, 'bottom'), 'prop-sandbags': (22, 12, 'bottom'),
 }
 
 

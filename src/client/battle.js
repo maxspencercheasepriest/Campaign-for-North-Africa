@@ -308,7 +308,7 @@ const VARIANTS = { rough: ['rough', 'rough', 'rocks', 'rockpile'], scrub: ['scru
 function tileName(v, gx, gy) {
   const t = v.grid[gy][gx];
   const r = ((gx * 7919 + gy * 104729) >>> 0) % 997 / 997;
-  if (t === 'sand' && r < 0.45 && ['water'].some((w) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => v.grid[gy + b]?.[gx + a] === w)) && hasArt('tile-palm')) return 'tile-palm';
+  if (t === 'sand' && r < 0.45 && ['water'].some((w) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => v.grid[gy + b]?.[gx + a] === w)) && hasArt('tile-palm') && !hasArt('prop-palm')) return 'tile-palm';
   const opts = (VARIANTS[t] || [t]).filter((n) => n === t || hasArt(`tile-${n}`));
   return `tile-${opts[Math.floor(r * opts.length)]}`;
 }
@@ -316,7 +316,7 @@ function tileName(v, gx, gy) {
 // Scenery dressing, decided by each cell's terrain and position so every player sees the same field.
 const propCache = new Map();
 function propsFor(v) {
-  const k = v.grid.map((r) => r.join('')).join('|') + hasArt('tile-wire') + hasArt('tile-palm');
+  const k = v.grid.map((r) => r.join('')).join('|') + hasArt('tile-wire') + hasArt('tile-palm') + hasArt('prop-bush');
   if (propCache.has(k)) return propCache.get(k);
   const out = [];
   const h = (a, b, n) => { let z = (a * 73856093) ^ (b * 19349663) ^ (n * 83492791); z = Math.imul(z ^ (z >>> 13), 0x5bd1e995); return ((z ^ (z >>> 15)) >>> 0) / 4294967296; };
@@ -325,12 +325,32 @@ function propsFor(v) {
     const t = v.grid[gy][gx], r = h(gx, gy, 1), dx = Math.round((h(gx, gy, 2) - 0.5) * 12), dy = Math.round((h(gx, gy, 3) - 0.5) * 6);
     const add = (name, frames = 1) => out.push({ cell: [gx, gy], name, f: Math.floor(h(gx, gy, 4) * frames), dx, dy });
     // Scrub, rocks and ruins are in the tile art itself; props add a little extra on top.
-    const realTiles = hasArt('tile-wire');
+    const realTiles = hasArt('tile-wire'), realProps = hasArt('prop-bush');
+    if (realProps) {
+      // Scattered scenery from the props sheet; ruins, rocks and bushes sit on top of the matching ground.
+      if (t === 'sand' && near(gx, gy, 'water') && r < 0.5) add('prop-palm', 2);
+      else if (t === 'sand' && r < 0.08) add('prop-bush', 3);
+      else if (t === 'sand' && r > 0.95) add('prop-rock', 3);
+      else if (t === 'scrub' && r < 0.45) add('prop-bush', 3);
+      else if (t === 'rough' && r < 0.22) add('prop-boulders', 2);
+      else if (t === 'rough' && r > 0.75) add('prop-rock', 3);
+      else if (t === 'ruins' && r < 0.4) add('prop-ruin', 2);
+      else if (t === 'dune' && r < 0.05) add('prop-bush', 3);
+      else if (t === 'mines' && r < 0.4) add(r < 0.25 ? 'prop-wire' : 'prop-tanktrap');
+      continue;
+    }
     if (t === 'rough' && r < 0.2 && !realTiles) add('prop-boulders', 2);
     else if (t === 'mines' && !realTiles) add(r < 0.5 ? 'prop-wire' : 'prop-tanktrap');
     else if (t === 'sand' && near(gx, gy, 'water') && r < 0.5 && !hasArt('tile-palm')) add('prop-palm', 2);
     else if (t === 'sand' && r < 0.08 && !realTiles) add('prop-bush', 3);
     else if (t === 'sand' && r > 0.95 && !realTiles) add('prop-rock', 3);
+  }
+  // A fortified field (one with minefields) gets sandbag walls in front of each objective.
+  if (v.grid.some((row) => row.includes('mines'))) {
+    for (const o of v.objectives) {
+      const [ox, oy] = o.pos;
+      if (oy + 1 < v.h && v.grid[oy + 1][ox] !== 'water') out.push({ cell: [ox, oy + 1], name: 'prop-sandbags', f: 0, dx: 0, dy: 2 });
+    }
   }
   propCache.set(k, out);
   return out;
@@ -341,7 +361,7 @@ function drawSquad(x, q, p) {
   const rx = Math.round(sx), ry = Math.round(sy);
   if (q.status === 'destroyed') { blit(x, art('unit-wreck', q.facing ?? 0), rx - 12, ry - 18); return; }
   if (q.id === sel) { outline(x, q.pos, '#ffe066', null); }
-  if (q.dug) blit(x, art('prop-sandbags'), rx - 10, ry - 6);
+  if (q.dug) blit(x, art('prop-sandbags'), rx - 11, ry - 7);
   teamRing(x, rx, ry, q.side);
   blit(x, art(`unit-${q.kind}-${q.side}`, q.facing ?? 0), rx - SPRITE / 2, ry - 18);
   // Strength bar, pins and status above the sprite.

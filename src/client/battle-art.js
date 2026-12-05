@@ -23,9 +23,9 @@ export const ART = {
   'tile-bush': { w: 32, h: 32, base: 'scrub' }, 'tile-bushlarge': { w: 32, h: 32, base: 'scrub' },
   'tile-wire': { w: 32, h: 32, base: 'mines' }, 'tile-tanktrap': { w: 32, h: 32, base: 'mines' }, 'tile-palm': { w: 32, h: 32, base: 'sand' },
   // Props stand on top of the ground, feet at the bottom centre of the image. Several variants of each look less repetitive.
-  'prop-bush': { w: 12, h: 10, frames: 3 }, 'prop-rock': { w: 14, h: 10, frames: 3 }, 'prop-boulders': { w: 24, h: 18, frames: 2 },
-  'prop-palm': { w: 16, h: 26, frames: 2 }, 'prop-ruin': { w: 20, h: 20, frames: 2 }, 'prop-wire': { w: 20, h: 8 },
-  'prop-tanktrap': { w: 10, h: 10 }, 'prop-sandbags': { w: 20, h: 10 },
+  'prop-bush': { w: 14, h: 12, frames: 3 }, 'prop-rock': { w: 14, h: 10, frames: 3 }, 'prop-boulders': { w: 24, h: 18, frames: 2 },
+  'prop-palm': { w: 20, h: 32, frames: 2 }, 'prop-ruin': { w: 20, h: 20, frames: 2 }, 'prop-wire': { w: 24, h: 12 },
+  'prop-tanktrap': { w: 12, h: 12 }, 'prop-sandbags': { w: 22, h: 12 },
   'unit-tank-axis': { w: 24, h: 24, frames: 8 }, 'unit-tank-cw': { w: 24, h: 24, frames: 8 },
   'unit-inf-axis': { w: 24, h: 24, frames: 8 }, 'unit-inf-cw': { w: 24, h: 24, frames: 8 },
   'unit-gun-axis': { w: 24, h: 24, frames: 8 }, 'unit-gun-cw': { w: 24, h: 24, frames: 8 },
