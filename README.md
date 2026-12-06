@@ -45,7 +45,7 @@ The real Land Game turn structure is in: initiative, Operations Stages with Play
 
 ## Music and sound
 
-The game makes its own music and sound effects in the browser (`src/client/audio.js`): an original 1940s-style swing tune on the campaign map and an original rock loop in battles, plus gunfire, explosions, engines and footsteps. The speaker button at the bottom right sets music and effects volume or mutes everything. To use your own recordings, see [src/client/audio/CREDITS.md](src/client/audio/CREDITS.md).
+Public-domain recordings from FreePD play on the campaign map ("Downtown Boogie") and in battles ("Bar Brawl"). The game also makes its own music and sound effects in the browser (`src/client/audio.js`): an original 1940s-style swing tune and rock loop (choose "Game-made tunes" in the sound panel), plus gunfire, explosions, engines and footsteps. The speaker button at the bottom right sets music and effects volume or mutes everything. To use your own recordings, see [src/client/audio/CREDITS.md](src/client/audio/CREDITS.md).
 
 ## Download
 

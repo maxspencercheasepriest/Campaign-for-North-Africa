@@ -2,8 +2,19 @@
 
 ## What ships with the game
 
-All music and sound effects are generated live by the game in `src/client/audio.js` (Web Audio API). There are no
-recordings and no third-party material, so there is nothing to license.
+### Recorded music (the default)
+
+| File | Track | Composer | Licence | Source |
+| --- | --- | --- | --- | --- |
+| `music-map.mp3` | "Downtown Boogie" | Bryan Teoh | Public domain (CC0); the file's own tag says "composed and dedicated to the Public Domain in 2020" | [FreePD](https://freepd.com), via the CC0 mirror [github.com/0lhi/FreePD](https://github.com/0lhi/FreePD) (`Miscellaneous/Downtown Boogie.mp3`) |
+| `music-battle.mp3` | "Bar Brawl" | Bryan Teoh | Public domain (CC0); the file's own tag says "composed and dedicated to the Public Domain in 2020" | [FreePD](https://freepd.com), via the CC0 mirror [github.com/0lhi/FreePD](https://github.com/0lhi/FreePD) (`Upbeat/Bar Brawl.mp3`) |
+
+FreePD is Kevin MacLeod's library of public-domain music. No credit is required, but it is given here anyway.
+
+### Generated music and sound effects
+
+These are made live by the game in `src/client/audio.js` (Web Audio API). There are no recordings and no third-party
+material, so there is nothing to license. Pick "Game-made tunes" in the sound panel to hear the music.
 
 - **Campaign map: "Wireless Swing".** An original 16-bar swing tune in B-flat (walking bass, brushed drums, piano
   comping, clarinet melody) played through an old-radio filter, in the style of 1940s dance bands.
@@ -13,9 +24,9 @@ recordings and no third-party material, so there is nothing to license.
 - **Sound effects** (rifle, machine gun, tank gun, anti-tank gun, howitzer and shell whistle, explosions, sand hits,
   engines, footsteps, button clicks): synthesised from noise and oscillators. Original.
 
-## Using a recording instead
+## Changing the recordings
 
-Drop a file here and the game plays it in place of the generated piece (it loops):
+Replace the files here and the game plays them instead (they loop):
 
 | File | Plays |
 | --- | --- |
@@ -35,6 +46,3 @@ link and licence. Safe choices:
 Avoid "NC" (non-commercial) and "ND" licences if the game might ever be sold, and avoid anything ripped from YouTube or
 a commercial album.
 
-### Added recordings
-
-_None yet._
